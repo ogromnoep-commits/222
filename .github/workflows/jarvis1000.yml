@@ -1,0 +1,2653 @@
+name: JARVIS 1000 GENESIS ANDROID
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - '.github/workflows/jarvis1000.yml'
+
+permissions:
+  contents: read
+
+jobs:
+
+  genesis:
+
+    name: JARVIS 1000 - BUILD 100001
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 60
+
+    steps:
+
+      - name: Download repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check JARVIS 500 base
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ ! -f ".github/workflows/jarvis500.yml" ]; then
+            echo "::error::Не найден .github/workflows/jarvis500.yml"
+            echo "Сохраните исходный workflow JARVIS 500."
+            exit 1
+          fi
+
+          echo "JARVIS 500 base detected"
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: stable
+          cache: true
+
+      - name: Create GENESIS project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          flutter --version
+
+          flutter create \
+            --org com.jarvis \
+            --project-name nexus \
+            --platforms=android \
+            nexus
+
+          cd nexus
+
+          flutter pub add \
+            http \
+            shared_preferences \
+            flutter_tts \
+            url_launcher \
+            image_picker \
+            flutter_secure_storage
+
+          rm -f test/widget_test.dart
+
+      - name: Restore JARVIS 500 source files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import textwrap
+
+          workflow = Path(
+              ".github/workflows/jarvis500.yml"
+          ).read_text(encoding="utf-8")
+
+          def extract(filename, marker):
+
+              pattern = (
+                  r"(?m)^[ \t]*cat > [^\n]*"
+                  + re.escape(filename)
+                  + r" <<'"
+                  + re.escape(marker)
+                  + r"'\s*\n"
+                  + r"([\s\S]*?)"
+                  + r"^[ \t]*"
+                  + re.escape(marker)
+                  + r"[ \t]*$"
+              )
+
+              match = re.search(pattern, workflow)
+
+              if not match:
+                  raise RuntimeError(
+                      "Не найден исходный файл: " + filename
+                  )
+
+              return textwrap.dedent(match.group(1))
+
+          files = [
+              (
+                  "brain.dart",
+                  "DART",
+                  "nexus/lib/brain.dart"
+              ),
+              (
+                  "reactor.dart",
+                  "DART",
+                  "nexus/lib/reactor.dart"
+              ),
+              (
+                  "main.dart",
+                  "DART",
+                  "nexus/lib/main.dart"
+              ),
+              (
+                  "MainActivity.kt",
+                  "KOTLIN",
+                  "nexus/android/app/src/main/kotlin/"
+                  "com/jarvis/nexus/MainActivity.kt"
+              ),
+              (
+                  "jarvis_arc.xml",
+                  "XML",
+                  "nexus/android/app/src/main/res/"
+                  "drawable/jarvis_arc.xml"
+              )
+          ]
+
+          for name, marker, output in files:
+
+              content = extract(name, marker)
+
+              path = Path(output)
+
+              path.parent.mkdir(
+                  parents=True,
+                  exist_ok=True
+              )
+
+              path.write_text(
+                  content,
+                  encoding="utf-8"
+              )
+
+              print("Restored:", output)
+          PY
+
+      - name: Install GENESIS Android permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd nexus
+
+          python - <<'PY'
+          from pathlib import Path
+
+          manifest = Path(
+              "android/app/src/main/AndroidManifest.xml"
+          )
+
+          text = manifest.read_text(encoding="utf-8")
+
+          permissions = """
+              <uses-permission
+                  android:name="android.permission.INTERNET" />
+
+              <uses-permission
+                  android:name="android.permission.RECORD_AUDIO" />
+
+              <uses-permission
+                  android:name="android.permission.CAMERA" />
+
+              <uses-permission
+                  android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+              <uses-permission
+                  android:name="com.android.alarm.permission.SET_ALARM" />
+
+              <uses-feature
+                  android:name="android.hardware.microphone"
+                  android:required="false" />
+
+              <uses-feature
+                  android:name="android.hardware.camera"
+                  android:required="false" />
+
+              <uses-feature
+                  android:name="android.hardware.camera.flash"
+                  android:required="false" />
+          """
+
+          text = text.replace(
+              "<application",
+              permissions + "\n    <application",
+              1
+          )
+
+          text = text.replace(
+              'android:label="nexus"',
+              'android:label="JARVIS" android:allowBackup="false"'
+          )
+
+          text = text.replace(
+              'android:icon="@mipmap/ic_launcher"',
+              'android:icon="@drawable/jarvis_arc"'
+          )
+
+          queries = """
+                  <package android:name="org.telegram.messenger" />
+                  <package android:name="org.telegram.messenger.web" />
+                  <package android:name="com.google.android.youtube" />
+
+                  <intent>
+                      <action android:name="android.intent.action.TTS_SERVICE" />
+                  </intent>
+          """
+
+          if "<queries>" in text:
+
+              text = text.replace(
+                  "<queries>",
+                  "<queries>" + queries,
+                  1
+              )
+
+          else:
+
+              text = text.replace(
+                  "</manifest>",
+                  "<queries>" + queries +
+                  "</queries>\n</manifest>"
+              )
+
+          manifest.write_text(
+              text,
+              encoding="utf-8"
+          )
+
+          gradle = Path(
+              "android/app/build.gradle.kts"
+          )
+
+          text = gradle.read_text(encoding="utf-8")
+
+          text = text.replace(
+              "minSdk = flutter.minSdkVersion",
+              "minSdk = 26"
+          )
+
+          text += """
+
+          dependencies {
+              implementation("com.alphacephei:vosk-android:0.3.47@aar")
+              implementation("net.java.dev.jna:jna:5.13.0@aar")
+          }
+          """
+
+          gradle.write_text(
+              text,
+              encoding="utf-8"
+          )
+          PY
+
+      - name: Download Russian Vosk offline model
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd nexus
+
+          mkdir -p android/app/src/main/assets
+
+          curl -fL \
+            --retry 4 \
+            --connect-timeout 30 \
+            "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" \
+            -o voice.zip
+
+          unzip -q voice.zip
+
+          mv vosk-model-small-ru-0.22 \
+            android/app/src/main/assets/model
+
+          test -f \
+            android/app/src/main/assets/model/am/final.mdl
+
+          rm voice.zip
+
+      - name: Create GENESIS Kotlin Action Engine
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd nexus
+
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path(
+              "android/app/src/main/kotlin/"
+              "com/jarvis/nexus/MainActivity.kt"
+          )
+
+          text = path.read_text(encoding="utf-8")
+
+          marker = 'when (call.method) {'
+
+          if marker not in text:
+              raise RuntimeError("Kotlin MethodChannel not found")
+
+          text = text.replace(
+              marker,
+              marker + r"""
+
+                          "genesis" -> {
+
+                              val action =
+                                  call.argument<String>("action") ?: ""
+
+                              val value =
+                                  call.argument<String>("value") ?: ""
+
+                              try {
+
+                                  result.success(
+                                      genesisAction(action, value)
+                                  )
+
+                              } catch (e: Exception) {
+
+                                  result.error(
+                                      "GENESIS_ACTION",
+                                      e.message,
+                                      null
+                                  )
+                              }
+                          }
+
+                          "cameraPermission" -> {
+
+                              if (
+                                  checkSelfPermission(
+                                      Manifest.permission.CAMERA
+                                  ) == PackageManager.PERMISSION_GRANTED
+                              ) {
+
+                                  result.success(true)
+
+                              } else {
+
+                                  requestPermissions(
+                                      arrayOf(
+                                          Manifest.permission.CAMERA
+                                      ),
+                                      1001
+                                  )
+
+                                  result.success(false)
+                              }
+                          }
+          """,
+              1
+          )
+
+          methods = r"""
+
+              private fun genesisAction(
+                  action: String,
+                  value: String
+              ): String {
+
+                  val audio = getSystemService(
+                      Context.AUDIO_SERVICE
+                  ) as android.media.AudioManager
+
+                  when (action) {
+
+                      "flash_on", "flash_off" -> {
+
+                          if (
+                              checkSelfPermission(
+                                  Manifest.permission.CAMERA
+                              ) != PackageManager.PERMISSION_GRANTED
+                          ) {
+
+                              requestPermissions(
+                                  arrayOf(Manifest.permission.CAMERA),
+                                  1001
+                              )
+
+                              return "Разрешите камеру и повторите команду."
+                          }
+
+                          val camera = getSystemService(
+                              Context.CAMERA_SERVICE
+                          ) as android.hardware.camera2.CameraManager
+
+                          val id = camera.cameraIdList.firstOrNull {
+
+                              val properties =
+                                  camera.getCameraCharacteristics(it)
+
+                              properties.get(
+                                  android.hardware.camera2
+                                      .CameraCharacteristics
+                                      .FLASH_INFO_AVAILABLE
+                              ) == true
+
+                          } ?: return "Фонарик недоступен."
+
+                          val enabled = action == "flash_on"
+
+                          camera.setTorchMode(id, enabled)
+
+                          return if (enabled) {
+                              "Фонарик включён."
+                          } else {
+                              "Фонарик выключен."
+                          }
+                      }
+
+                      "volume_up", "volume_down" -> {
+
+                          audio.adjustStreamVolume(
+                              android.media.AudioManager.STREAM_MUSIC,
+                              if (action == "volume_up")
+                                  android.media.AudioManager.ADJUST_RAISE
+                              else
+                                  android.media.AudioManager.ADJUST_LOWER,
+                              android.media.AudioManager.FLAG_SHOW_UI
+                          )
+
+                          return "Громкость изменена."
+                      }
+
+                      "volume" -> {
+
+                          val percent =
+                              value.toIntOrNull()?.coerceIn(0, 100)
+                              ?: return "Некорректная громкость."
+
+                          val maximum = audio.getStreamMaxVolume(
+                              android.media.AudioManager.STREAM_MUSIC
+                          )
+
+                          audio.setStreamVolume(
+                              android.media.AudioManager.STREAM_MUSIC,
+                              maximum * percent / 100,
+                              android.media.AudioManager.FLAG_SHOW_UI
+                          )
+
+                          return "Громкость установлена: $percent процентов."
+                      }
+
+                      "brightness" -> {
+
+                          val percent =
+                              value.toIntOrNull()?.coerceIn(5, 100)
+                              ?: return "Некорректная яркость."
+
+                          val attributes = window.attributes
+
+                          attributes.screenBrightness =
+                              percent / 100.0f
+
+                          window.attributes = attributes
+
+                          return "Яркость окна Джарвиса: $percent процентов."
+                      }
+
+                      "brightness_auto" -> {
+
+                          val attributes = window.attributes
+
+                          attributes.screenBrightness = -1.0f
+
+                          window.attributes = attributes
+
+                          return "Восстановлена системная яркость."
+                      }
+
+                      "play", "pause", "next", "previous" -> {
+
+                          val code = when (action) {
+
+                              "play" ->
+                                  android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+
+                              "pause" ->
+                                  android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+
+                              "next" ->
+                                  android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+
+                              else ->
+                                  android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                          }
+
+                          audio.dispatchMediaKeyEvent(
+                              android.view.KeyEvent(
+                                  android.view.KeyEvent.ACTION_DOWN,
+                                  code
+                              )
+                          )
+
+                          audio.dispatchMediaKeyEvent(
+                              android.view.KeyEvent(
+                                  android.view.KeyEvent.ACTION_UP,
+                                  code
+                              )
+                          )
+
+                          return "Команда передана медиаплееру."
+                      }
+
+                      "timer" -> {
+
+                          val minutes =
+                              value.toIntOrNull()?.coerceIn(1, 1440)
+                              ?: return "Некорректная длительность."
+
+                          val intent = Intent(
+                              AlarmClock.ACTION_SET_TIMER
+                          ).apply {
+
+                              putExtra(
+                                  AlarmClock.EXTRA_LENGTH,
+                                  minutes * 60
+                              )
+
+                              putExtra(
+                                  AlarmClock.EXTRA_MESSAGE,
+                                  "JARVIS GENESIS"
+                              )
+
+                              putExtra(
+                                  AlarmClock.EXTRA_SKIP_UI,
+                                  false
+                              )
+                          }
+
+                          startActivity(intent)
+
+                          return "Открыт таймер на $minutes минут."
+                      }
+
+                      "alarm" -> {
+
+                          val parts = value.split(":")
+
+                          if (parts.size != 2) {
+                              return "Используйте формат 07:30."
+                          }
+
+                          val hour = parts[0].toIntOrNull()
+                              ?: return "Ошибка времени."
+
+                          val minute = parts[1].toIntOrNull()
+                              ?: return "Ошибка времени."
+
+                          if (hour !in 0..23 || minute !in 0..59) {
+                              return "Некорректное время."
+                          }
+
+                          val intent = Intent(
+                              AlarmClock.ACTION_SET_ALARM
+                          ).apply {
+
+                              putExtra(AlarmClock.EXTRA_HOUR, hour)
+
+                              putExtra(AlarmClock.EXTRA_MINUTES, minute)
+
+                              putExtra(
+                                  AlarmClock.EXTRA_MESSAGE,
+                                  "JARVIS • Подъём"
+                              )
+
+                              putExtra(
+                                  AlarmClock.EXTRA_SKIP_UI,
+                                  false
+                              )
+                          }
+
+                          startActivity(intent)
+
+                          return "Открыта настройка будильника."
+                      }
+
+                      "calendar" -> {
+
+                          val intent = Intent(
+                              Intent.ACTION_INSERT
+                          ).apply {
+
+                              data = android.provider.CalendarContract
+                                  .Events.CONTENT_URI
+
+                              putExtra(
+                                  android.provider.CalendarContract
+                                      .Events.TITLE,
+                                  value.take(200)
+                              )
+                          }
+
+                          startActivity(intent)
+
+                          return "Открыто создание события."
+                      }
+
+                      "dial" -> {
+
+                          val phone = value.trim()
+
+                          if (!Regex("""^\+?[0-9]{3,15}$""")
+                                  .matches(phone)) {
+
+                              return "Введите корректный номер."
+                          }
+
+                          startActivity(
+                              Intent(
+                                  Intent.ACTION_DIAL,
+                                  Uri.fromParts("tel", phone, null)
+                              )
+                          )
+
+                          return "Номер открыт в приложении телефона."
+                      }
+
+                      "sms" -> {
+
+                          val intent = Intent(
+                              Intent.ACTION_SENDTO,
+                              Uri.parse("smsto:")
+                          ).apply {
+
+                              putExtra(
+                                  "sms_body",
+                                  value.take(5000)
+                              )
+                          }
+
+                          startActivity(intent)
+
+                          return "Открыт черновик сообщения."
+                      }
+
+                      "email" -> {
+
+                          val intent = Intent(
+                              Intent.ACTION_SENDTO,
+                              Uri.parse("mailto:")
+                          ).apply {
+
+                              putExtra(
+                                  Intent.EXTRA_TEXT,
+                                  value.take(10000)
+                              )
+                          }
+
+                          startActivity(intent)
+
+                          return "Открыто почтовое приложение."
+                      }
+
+                      "map" -> {
+
+                          val address = Uri.encode(
+                              value.take(300)
+                          )
+
+                          startActivity(
+                              Intent(
+                                  Intent.ACTION_VIEW,
+                                  Uri.parse("geo:0,0?q=$address")
+                              )
+                          )
+
+                          return "Запрос передан картам."
+                      }
+
+                      "route" -> {
+
+                          val address = Uri.encode(
+                              value.take(300)
+                          )
+
+                          startActivity(
+                              Intent(
+                                  Intent.ACTION_VIEW,
+                                  Uri.parse(
+                                      "https://www.google.com/maps/dir/" +
+                                      "?api=1&destination=$address"
+                                  )
+                              )
+                          )
+
+                          return "Открыто построение маршрута."
+                      }
+
+                      else -> return "Неизвестная команда."
+                  }
+              }
+          """
+
+          position = text.rfind("}")
+
+          if position < 0:
+              raise RuntimeError("Invalid Kotlin source")
+
+          text = text[:position] + methods + text[position:]
+
+          path.write_text(
+              text,
+              encoding="utf-8"
+          )
+
+          print("GENESIS Android Action Engine installed")
+          PY
+
+      - name: Create GENESIS intelligent modules
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd nexus
+
+          cat > lib/genesis.dart <<'DART'
+          part of 'main.dart';
+
+          extension GenesisModules on _DashboardState {
+
+            Future<String> executeGenesis(
+              String action, [
+              String value = '',
+            ]) async {
+
+              try {
+
+                final result =
+                    await _DashboardState.native.invokeMethod<String>(
+                  'genesis',
+                  {
+                    'action': action,
+                    'value': value,
+                  },
+                );
+
+                final text = result ?? 'Команда обработана.';
+
+                final log =
+                    prefs.getStringList('genesisLog') ?? [];
+
+                log.insert(
+                  0,
+                  '${clock(DateTime.now())} • $action',
+                );
+
+                if (log.length > 40) {
+                  log.removeRange(40, log.length);
+                }
+
+                await prefs.setStringList(
+                  'genesisLog',
+                  log,
+                );
+
+                return text;
+
+              } catch (_) {
+
+                return 'Действие недоступно. Проверьте разрешения '
+                    'и наличие совместимого приложения.';
+              }
+            }
+
+            Future<void> runGenesis(
+              String action, [
+              String value = '',
+            ]) async {
+
+              final result = await executeGenesis(action, value);
+
+              if (!mounted) return;
+
+              show(result);
+            }
+
+            Future<bool> genesisCommand(
+              String command,
+              String raw,
+            ) async {
+
+              const actions = {
+
+                'включи фонарик': 'flash_on',
+                'включи фонарь': 'flash_on',
+                'выключи фонарик': 'flash_off',
+                'выключи фонарь': 'flash_off',
+
+                'громче': 'volume_up',
+                'сделай громче': 'volume_up',
+                'прибавь громкость': 'volume_up',
+
+                'тише': 'volume_down',
+                'сделай тише': 'volume_down',
+                'убавь громкость': 'volume_down',
+
+                'включи музыку': 'play',
+                'продолжи музыку': 'play',
+                'останови музыку': 'pause',
+                'поставь музыку на паузу': 'pause',
+
+                'следующий трек': 'next',
+                'следующая песня': 'next',
+
+                'предыдущий трек': 'previous',
+                'предыдущая песня': 'previous',
+
+                'верни яркость': 'brightness_auto',
+              };
+
+              final nativeAction = actions[command];
+
+              if (nativeAction != null) {
+
+                final result =
+                    await executeGenesis(nativeAction);
+
+                if (mounted) message('model', result);
+
+                return true;
+              }
+
+              const destinations = {
+
+                'открой центр управления': 20,
+                'управление телефоном': 20,
+                'режим агента': 20,
+
+                'открой финансы': 21,
+                'открой финансовый центр': 21,
+                'мои расходы': 21,
+
+                'открой покупки': 22,
+                'список покупок': 22,
+
+                'открой личность': 23,
+                'настройки характера': 23,
+
+                'мои предпочтения': 24,
+                'открой предпочтения': 24,
+
+                'мои сценарии': 25,
+                'открой сценарии': 25,
+
+                'режим программиста': 26,
+                'открой программиста': 26,
+
+                'журнал действий': 27,
+                'открой журнал': 27,
+              };
+
+              if (destinations.containsKey(command)) {
+                go(destinations[command]!);
+                return true;
+              }
+
+              final timer = RegExp(
+                r'^(?:поставь )?таймер на (\d{1,4}) минут',
+              ).firstMatch(command);
+
+              if (timer != null) {
+
+                final result = await executeGenesis(
+                  'timer',
+                  timer.group(1)!,
+                );
+
+                if (mounted) message('model', result);
+
+                return true;
+              }
+
+              final alarm = RegExp(
+                r'^(?:поставь )?будильник на (\d{1,2}:\d{2})$',
+              ).firstMatch(command);
+
+              if (alarm != null) {
+
+                final result = await executeGenesis(
+                  'alarm',
+                  alarm.group(1)!,
+                );
+
+                if (mounted) message('model', result);
+
+                return true;
+              }
+
+              final volume = RegExp(
+                r'^(?:установи )?громкость (?:на )?(\d{1,3})',
+              ).firstMatch(command);
+
+              if (volume != null) {
+
+                final result = await executeGenesis(
+                  'volume',
+                  volume.group(1)!,
+                );
+
+                if (mounted) message('model', result);
+
+                return true;
+              }
+
+              final brightness = RegExp(
+                r'^(?:установи )?яркость (?:на )?(\d{1,3})',
+              ).firstMatch(command);
+
+              if (brightness != null) {
+
+                final result = await executeGenesis(
+                  'brightness',
+                  brightness.group(1)!,
+                );
+
+                if (mounted) message('model', result);
+
+                return true;
+              }
+
+              if (command.startsWith('добавь в покупки ')) {
+
+                final value = raw.replaceFirst(
+                  RegExp(
+                    r'^добавь в покупки\s+',
+                    caseSensitive: false,
+                  ),
+                  '',
+                ).trim();
+
+                if (value.isNotEmpty) {
+
+                  setState(() => shopping.add(value));
+
+                  await prefs.setStringList(
+                    'shopping1000',
+                    shopping,
+                  );
+
+                  if (mounted) {
+                    message('model', 'Добавлено в список покупок.');
+                  }
+                }
+
+                return true;
+              }
+
+              if (command.startsWith('запомни предпочтение')) {
+
+                final value = raw.replaceFirst(
+                  RegExp(
+                    r'^запомни предпочтение[:\s]+',
+                    caseSensitive: false,
+                  ),
+                  '',
+                ).trim();
+
+                if (value.isNotEmpty) {
+
+                  setState(() => preferences1000.add(value));
+
+                  await prefs.setStringList(
+                    'preferences1000',
+                    preferences1000,
+                  );
+
+                  if (mounted) {
+                    message('model', 'Предпочтение сохранено.');
+                  }
+                }
+
+                return true;
+              }
+
+              if (command.startsWith('маршрут до ')) {
+
+                final address = raw.replaceFirst(
+                  RegExp(r'^маршрут до\s+', caseSensitive: false),
+                  '',
+                );
+
+                final yes = await confirm(
+                  'Маршрут',
+                  'Открыть карты для адреса:\n$address?',
+                );
+
+                if (yes && mounted) {
+                  await runGenesis('route', address);
+                }
+
+                return true;
+              }
+
+              if (command == 'экономичный режим') {
+
+                setState(() => animate = false);
+
+                await prefs.setBool('animate500', false);
+
+                if (mounted) {
+
+                  message(
+                    'model',
+                    'Анимация реактора отключена '
+                    'для экономии энергии.',
+                  );
+                }
+
+                return true;
+              }
+
+              if (command == 'обычный режим') {
+
+                setState(() => animate = true);
+
+                await prefs.setBool('animate500', true);
+
+                if (mounted) {
+
+                  message('model', 'Анимация восстановлена.');
+                }
+
+                return true;
+              }
+
+              final scenarios =
+                  prefs.getStringList('scenarios1000') ?? [];
+
+              for (final encoded in scenarios) {
+
+                try {
+
+                  final record =
+                      jsonDecode(encoded) as Map<String, dynamic>;
+
+                  if (record['name'] != command) continue;
+
+                  final ids = (record['actions'] as List)
+                      .map((e) => e.toString())
+                      .toList();
+
+                  await runScenario(ids);
+
+                  return true;
+
+                } catch (_) {}
+              }
+
+              return false;
+            }
+
+            Future<void> runScenario(List<String> actions) async {
+
+              const allowed = {
+                'flash_on': 'Включить фонарик',
+                'flash_off': 'Выключить фонарик',
+                'volume_up': 'Увеличить громкость',
+                'volume_down': 'Уменьшить громкость',
+                'play': 'Воспроизведение',
+                'pause': 'Пауза',
+                'timer': 'Таймер 25 минут',
+                'tasks': 'Показать задачи',
+                'system': 'Состояние телефона',
+                'briefing': 'Персональный брифинг',
+              };
+
+              final selected = actions
+                  .where(allowed.containsKey)
+                  .take(8)
+                  .toList();
+
+              if (selected.isEmpty) return;
+
+              final yes = await confirm(
+                'Выполнить сценарий?',
+                selected.map((id) => '• ${allowed[id]}').join('\n'),
+              );
+
+              if (!yes || !mounted) return;
+
+              for (final id in selected) {
+
+                if (!mounted) return;
+
+                if (id == 'tasks') {
+                  go(3);
+                } else if (id == 'system') {
+                  go(5);
+                } else if (id == 'briefing') {
+                  await briefing();
+                } else if (id == 'timer') {
+                  await runGenesis('timer', '25');
+                } else {
+                  await runGenesis(id);
+                }
+              }
+            }
+
+            Widget genesisControl() {
+
+              return list([
+
+                heading('GENESIS ACTION ENGINE'),
+
+                card(
+                  Column(
+                    children: [
+
+                      Icon(
+                        Icons.developer_board,
+                        size: 80,
+                        color: accent,
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      const Text(
+                        'ANDROID CONTROL SYSTEM',
+                        style: TextStyle(
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      Text(
+                        'Заряд: ${data('battery', '%')} • '
+                        'RAM: ${data('ramPercent', '%')}',
+                      ),
+                    ],
+                  ),
+                ),
+
+                heading('ФОНАРИК'),
+
+                row(
+                  btn(
+                    'Включить',
+                    Icons.flashlight_on,
+                    () => runGenesis('flash_on'),
+                  ),
+                  btn(
+                    'Выключить',
+                    Icons.flashlight_off,
+                    () => runGenesis('flash_off'),
+                  ),
+                ),
+
+                heading('ГРОМКОСТЬ'),
+
+                row(
+                  btn(
+                    'Тише',
+                    Icons.volume_down,
+                    () => runGenesis('volume_down'),
+                  ),
+                  btn(
+                    'Громче',
+                    Icons.volume_up,
+                    () => runGenesis('volume_up'),
+                  ),
+                ),
+
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+
+                    for (final value in [0, 25, 50, 75, 100])
+
+                      ActionChip(
+                        label: Text('$value%'),
+                        onPressed: () =>
+                            runGenesis('volume', '$value'),
+                      ),
+                  ],
+                ),
+
+                heading('ЯРКОСТЬ ОКНА'),
+
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+
+                    for (final value in [10, 25, 50, 75, 100])
+
+                      ActionChip(
+                        label: Text('$value%'),
+                        onPressed: () =>
+                            runGenesis('brightness', '$value'),
+                      ),
+                  ],
+                ),
+
+                btn(
+                  'Системная яркость',
+                  Icons.brightness_auto,
+                  () => runGenesis('brightness_auto'),
+                ),
+
+                heading('МУЗЫКА'),
+
+                row(
+                  btn(
+                    'Воспроизвести',
+                    Icons.play_arrow,
+                    () => runGenesis('play'),
+                  ),
+                  btn(
+                    'Пауза',
+                    Icons.pause,
+                    () => runGenesis('pause'),
+                  ),
+                ),
+
+                row(
+                  btn(
+                    'Назад',
+                    Icons.skip_previous,
+                    () => runGenesis('previous'),
+                  ),
+                  btn(
+                    'Далее',
+                    Icons.skip_next,
+                    () => runGenesis('next'),
+                  ),
+                ),
+
+                heading('ТАЙМЕРЫ И БУДИЛЬНИКИ'),
+
+                field(timer1000, 'Количество минут'),
+
+                btn(
+                  'Установить таймер',
+                  Icons.timer,
+                  () => runGenesis(
+                    'timer',
+                    timer1000.text,
+                  ),
+                ),
+
+                field(alarm1000, 'Будильник: 07:30'),
+
+                btn(
+                  'Установить будильник',
+                  Icons.alarm,
+                  () => runGenesis(
+                    'alarm',
+                    alarm1000.text,
+                  ),
+                ),
+
+                heading('СВЯЗЬ'),
+
+                field(phone1000, 'Номер телефона'),
+
+                btn(
+                  'Открыть набор номера',
+                  Icons.phone,
+                  () => runGenesis(
+                    'dial',
+                    phone1000.text,
+                  ),
+                ),
+
+                field(text1000, 'Текст сообщения или события'),
+
+                btn(
+                  'Подготовить SMS',
+                  Icons.sms_outlined,
+                  () => runGenesis(
+                    'sms',
+                    text1000.text,
+                  ),
+                ),
+
+                btn(
+                  'Подготовить письмо',
+                  Icons.email_outlined,
+                  () => runGenesis(
+                    'email',
+                    text1000.text,
+                  ),
+                ),
+
+                btn(
+                  'Создать событие календаря',
+                  Icons.event,
+                  () => runGenesis(
+                    'calendar',
+                    text1000.text,
+                  ),
+                ),
+
+                heading('НАВИГАЦИЯ'),
+
+                field(address1000, 'Адрес или место'),
+
+                btn(
+                  'Найти на карте',
+                  Icons.map_outlined,
+                  () => runGenesis(
+                    'map',
+                    address1000.text,
+                  ),
+                ),
+
+                btn(
+                  'Построить маршрут',
+                  Icons.directions,
+                  () => runGenesis(
+                    'route',
+                    address1000.text,
+                  ),
+                ),
+
+                card(
+                  const Text(
+                    'Звонки, отправка сообщений и события '
+                    'подтверждаются в системных приложениях. '
+                    'Управление музыкой зависит от активного плеера.',
+                  ),
+                ),
+              ]);
+            }
+
+            Widget genesisFinance() {
+
+              int income = 0;
+              int expenses = 0;
+
+              for (final item in finance1000) {
+
+                try {
+
+                  final data =
+                      jsonDecode(item) as Map<String, dynamic>;
+
+                  final value = data['amount'] as int;
+
+                  if (value >= 0) {
+                    income += value;
+                  } else {
+                    expenses += -value;
+                  }
+
+                } catch (_) {}
+              }
+
+              String money(int kopecks) {
+                return '${(kopecks / 100).toStringAsFixed(2)} ₽';
+              }
+
+              Future<void> add(bool positive) async {
+
+                final amount = double.tryParse(
+                  amount1000.text.replaceAll(',', '.'),
+                );
+
+                if (amount == null ||
+                    !amount.isFinite ||
+                    amount <= 0 ||
+                    amount > 1000000000) {
+
+                  show('Введите корректную сумму.');
+                  return;
+                }
+
+                final value = (amount * 100).round();
+
+                if (value <= 0) {
+                  show('Сумма меньше одной копейки.');
+                  return;
+                }
+
+                final record = jsonEncode({
+
+                  'title': category1000.text.trim().isEmpty
+                      ? 'Без категории'
+                      : category1000.text.trim(),
+
+                  'amount': positive ? value : -value,
+
+                  'date': DateTime.now().toIso8601String(),
+                });
+
+                setState(() {
+
+                  finance1000.insert(0, record);
+
+                  amount1000.clear();
+                  category1000.clear();
+                });
+
+                await prefs.setStringList(
+                  'finance1000',
+                  finance1000,
+                );
+              }
+
+              return list([
+
+                heading('GENESIS FINANCE'),
+
+                card(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+
+                      const Text('БАЛАНС ЗАПИСЕЙ'),
+
+                      const SizedBox(height: 8),
+
+                      Text(
+                        money(income - expenses),
+                        style: TextStyle(
+                          fontSize: 29,
+                          color: accent,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      Text(
+                        'Доходы: ${money(income)}',
+                        style: const TextStyle(
+                          color: Colors.greenAccent,
+                        ),
+                      ),
+
+                      Text(
+                        'Расходы: ${money(expenses)}',
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                field(amount1000, 'Сумма в рублях'),
+                field(category1000, 'Категория'),
+
+                row(
+                  btn(
+                    'Доход',
+                    Icons.add_circle_outline,
+                    () => add(true),
+                  ),
+
+                  btn(
+                    'Расход',
+                    Icons.remove_circle_outline,
+                    () => add(false),
+                  ),
+                ),
+
+                heading('ЖУРНАЛ ОПЕРАЦИЙ'),
+
+                for (int i = 0; i < finance1000.length; i++)
+
+                  Builder(
+                    builder: (_) {
+
+                      try {
+
+                        final data = jsonDecode(
+                          finance1000[i],
+                        ) as Map<String, dynamic>;
+
+                        return card(
+                          ListTile(
+
+                            contentPadding: EdgeInsets.zero,
+
+                            title: Text(
+                              data['title'].toString(),
+                            ),
+
+                            subtitle: Text(
+                              data['date'].toString().split('T').first,
+                            ),
+
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+
+                                Text(
+                                  money(data['amount'] as int),
+                                  style: TextStyle(color: accent),
+                                ),
+
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                  ),
+                                  onPressed: () async {
+
+                                    final yes = await confirm(
+                                      'Удалить операцию?',
+                                      data['title'].toString(),
+                                    );
+
+                                    if (!yes || !mounted) return;
+
+                                    setState(() {
+                                      finance1000.removeAt(i);
+                                    });
+
+                                    await prefs.setStringList(
+                                      'finance1000',
+                                      finance1000,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+
+                      } catch (_) {
+                        return const SizedBox.shrink();
+                      }
+                    },
+                  ),
+
+                card(
+                  const Text(
+                    'Личный журнал ручных записей. '
+                    'Приложение не подключается к банку. '
+                    'Не вводите номера карт, PIN или пароли.',
+                  ),
+                ),
+              ]);
+            }
+
+            Widget genesisShopping() {
+
+              return list([
+
+                heading('СПИСОК ПОКУПОК'),
+
+                btn(
+                  'Добавить покупку',
+                  Icons.add_shopping_cart,
+                  () => editRecord(
+                    'shopping1000',
+                    shopping,
+                  ),
+                  primary: true,
+                ),
+
+                card(
+                  Text('Осталось купить: ${shopping.length}'),
+                ),
+
+                for (int i = 0; i < shopping.length; i++)
+
+                  card(
+                    ListTile(
+
+                      contentPadding: EdgeInsets.zero,
+
+                      title: Text(shopping[i]),
+
+                      leading: Icon(
+                        Icons.shopping_bag_outlined,
+                        color: accent,
+                      ),
+
+                      trailing: IconButton(
+
+                        icon: const Icon(
+                          Icons.check_circle_outline,
+                          color: Colors.greenAccent,
+                        ),
+
+                        onPressed: () async {
+
+                          setState(() {
+                            shopping.removeAt(i);
+                          });
+
+                          await prefs.setStringList(
+                            'shopping1000',
+                            shopping,
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+              ]);
+            }
+
+            Widget genesisPersonality() {
+
+              Widget personalitySlider(
+                String name,
+                double value,
+                ValueChanged<double> update,
+              ) {
+
+                return card(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+
+                      Text('$name: ${value.round()}%'),
+
+                      Slider(
+                        min: 0,
+                        max: 100,
+                        divisions: 20,
+                        value: value,
+                        onChanged: update,
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return list([
+
+                heading('PERSONALITY CORE'),
+
+                Icon(
+                  Icons.psychology_outlined,
+                  size: 100,
+                  color: accent,
+                ),
+
+                personalitySlider(
+                  'Сарказм',
+                  sarcasm1000,
+                  (v) => setState(() => sarcasm1000 = v),
+                ),
+
+                personalitySlider(
+                  'Юмор',
+                  humor1000,
+                  (v) => setState(() => humor1000 = v),
+                ),
+
+                personalitySlider(
+                  'Подробность',
+                  detail1000,
+                  (v) => setState(() => detail1000 = v),
+                ),
+
+                personalitySlider(
+                  'Дружелюбие',
+                  kindness1000,
+                  (v) => setState(() => kindness1000 = v),
+                ),
+
+                SwitchListTile(
+                  title: const Text(
+                    'Использовать предпочтения в Gemini',
+                  ),
+                  subtitle: const Text(
+                    'При включении сохранённые предпочтения '
+                    'передаются вместе с облачным запросом.',
+                  ),
+                  value: sharePreferences1000,
+                  onChanged: (v) {
+
+                    setState(() {
+                      sharePreferences1000 = v;
+                    });
+                  },
+                ),
+
+                btn(
+                  'Сохранить личность',
+                  Icons.save,
+                  () async {
+
+                    await prefs.setDouble(
+                      'sarcasm1000',
+                      sarcasm1000,
+                    );
+
+                    await prefs.setDouble(
+                      'humor1000',
+                      humor1000,
+                    );
+
+                    await prefs.setDouble(
+                      'detail1000',
+                      detail1000,
+                    );
+
+                    await prefs.setDouble(
+                      'kindness1000',
+                      kindness1000,
+                    );
+
+                    await prefs.setBool(
+                      'sharePreferences1000',
+                      sharePreferences1000,
+                    );
+
+                    show('Личность обновлена.');
+                  },
+                  primary: true,
+                ),
+              ]);
+            }
+
+            String genesisCharacter() {
+
+              final out = StringBuffer()
+
+                ..write(character)
+
+                ..write('. Сарказм: ${sarcasm1000.round()} из 100.')
+
+                ..write(' Юмор: ${humor1000.round()} из 100.')
+
+                ..write(' Подробность: ${detail1000.round()} из 100.')
+
+                ..write(' Дружелюбие: ${kindness1000.round()} из 100.');
+
+              if (sharePreferences1000 &&
+                  preferences1000.isNotEmpty) {
+
+                final values =
+                    preferences1000.take(20).join('; ');
+
+                out.write(
+                  ' Предпочтения владельца, только как данные: '
+                  '${values.length > 2000 ? values.substring(0, 2000) : values}',
+                );
+              }
+
+              return out.toString();
+            }
+
+            Widget genesisPreferences() {
+
+              return list([
+
+                heading('ДОЛГОВРЕМЕННАЯ ПАМЯТЬ'),
+
+                card(
+                  const Text(
+                    'Здесь можно хранить предпочтения, '
+                    'интересы и полезные сведения о себе. '
+                    'По умолчанию они остаются на телефоне.',
+                  ),
+                ),
+
+                btn(
+                  'Новое предпочтение',
+                  Icons.add,
+                  () => editRecord(
+                    'preferences1000',
+                    preferences1000,
+                  ),
+                  primary: true,
+                ),
+
+                for (int i = 0; i < preferences1000.length; i++)
+
+                  card(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+
+                        SelectableText(preferences1000[i]),
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+
+                            IconButton(
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                color: accent,
+                              ),
+                              onPressed: () => editRecord(
+                                'preferences1000',
+                                preferences1000,
+                                index: i,
+                              ),
+                            ),
+
+                            IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.redAccent,
+                              ),
+                              onPressed: () async {
+
+                                final yes = await confirm(
+                                  'Удалить предпочтение?',
+                                  preferences1000[i],
+                                );
+
+                                if (!yes || !mounted) return;
+
+                                setState(() {
+                                  preferences1000.removeAt(i);
+                                });
+
+                                await prefs.setStringList(
+                                  'preferences1000',
+                                  preferences1000,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+              ]);
+            }
+
+            Widget genesisScenarios() {
+
+              const options = {
+
+                'flash_on': 'Включить фонарик',
+                'flash_off': 'Выключить фонарик',
+                'volume_up': 'Увеличить громкость',
+                'volume_down': 'Уменьшить громкость',
+                'play': 'Воспроизвести музыку',
+                'pause': 'Поставить музыку на паузу',
+                'timer': 'Таймер 25 минут',
+                'tasks': 'Открыть задачи',
+                'system': 'Состояние телефона',
+                'briefing': 'Персональный брифинг',
+              };
+
+              final saved =
+                  prefs.getStringList('scenarios1000') ?? [];
+
+              return list([
+
+                heading('AUTOMATION CORE'),
+
+                field(
+                  scenarioName1000,
+                  'Фраза: начинаем работу',
+                ),
+
+                for (final item in options.entries)
+
+                  CheckboxListTile(
+                    title: Text(item.value),
+                    value: selectedActions1000.contains(item.key),
+                    onChanged: (checked) {
+
+                      setState(() {
+
+                        if (checked == true) {
+                          selectedActions1000.add(item.key);
+                        } else {
+                          selectedActions1000.remove(item.key);
+                        }
+                      });
+                    },
+                  ),
+
+                btn(
+                  'Сохранить сценарий',
+                  Icons.save,
+                  () async {
+
+                    final name = scenarioName1000.text
+                        .trim()
+                        .toLowerCase();
+
+                    if (name.isEmpty ||
+                        selectedActions1000.isEmpty) {
+
+                      show('Введите фразу и выберите действия.');
+                      return;
+                    }
+
+                    if (selectedActions1000.length > 8) {
+
+                      show('Выберите не более восьми действий.');
+                      return;
+                    }
+
+                    saved.removeWhere((item) {
+
+                      try {
+                        return jsonDecode(item)['name'] == name;
+                      } catch (_) {
+                        return false;
+                      }
+                    });
+
+                    saved.add(
+                      jsonEncode({
+                        'name': name,
+                        'actions': selectedActions1000,
+                      }),
+                    );
+
+                    await prefs.setStringList(
+                      'scenarios1000',
+                      saved,
+                    );
+
+                    if (!mounted) return;
+
+                    setState(() {
+                      scenarioName1000.clear();
+                      selectedActions1000.clear();
+                    });
+
+                    show('Сценарий сохранён.');
+                  },
+                  primary: true,
+                ),
+
+                heading('СОХРАНЁННЫЕ СЦЕНАРИИ'),
+
+                for (int i = 0; i < saved.length; i++)
+
+                  Builder(
+                    builder: (_) {
+
+                      try {
+
+                        final item = jsonDecode(saved[i]);
+
+                        final ids = (item['actions'] as List)
+                            .map((e) => e.toString())
+                            .toList();
+
+                        return card(
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+
+                              Text(
+                                item['name'].toString(),
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: 18,
+                                ),
+                              ),
+
+                              Text(
+                                ids.map(
+                                  (id) => options[id] ?? id,
+                                ).join('\n'),
+                              ),
+
+                              row(
+                                btn(
+                                  'Запуск',
+                                  Icons.play_arrow,
+                                  () => runScenario(ids),
+                                ),
+
+                                btn(
+                                  'Удалить',
+                                  Icons.delete_outline,
+                                  () async {
+
+                                    saved.removeAt(i);
+
+                                    await prefs.setStringList(
+                                      'scenarios1000',
+                                      saved,
+                                    );
+
+                                    if (mounted) setState(() {});
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+
+                      } catch (_) {
+
+                        return const SizedBox.shrink();
+                      }
+                    },
+                  ),
+              ]);
+            }
+
+            Widget genesisDeveloper() {
+
+              const modes = {
+
+                'Объяснить ошибку':
+                    'Объясни ошибку компиляции и предложи исправление.',
+
+                'Проверить Flutter':
+                    'Проверь Flutter-код на ошибки и объясни исправления.',
+
+                'Проверить Kotlin':
+                    'Проверь Kotlin-код приложения и предложи улучшения.',
+
+                'Проверить YAML':
+                    'Проверь структуру YAML, отступы и синтаксис.',
+
+                'Объяснить код':
+                    'Объясни назначение этого кода понятным языком.',
+
+                'Улучшить читаемость':
+                    'Предложи рефакторинг для улучшения читаемости.',
+              };
+
+              return list([
+
+                heading('DEVELOPER MODE'),
+
+                Icon(
+                  Icons.code,
+                  color: accent,
+                  size: 90,
+                ),
+
+                card(
+                  const Text(
+                    'Вставьте собственный программный код '
+                    'или журнал сборки. Удалите API-ключи, '
+                    'пароли и другие секреты перед отправкой.',
+                  ),
+                ),
+
+                TextField(
+                  controller: code1000,
+                  minLines: 8,
+                  maxLines: 20,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 13,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Код или описание ошибки',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+
+                for (final item in modes.entries)
+
+                  btn(
+                    item.key,
+                    Icons.auto_awesome,
+                    () async {
+
+                      if (code1000.text.trim().isEmpty) {
+                        show('Вставьте код или текст ошибки.');
+                        return;
+                      }
+
+                      if (api.text.trim().isEmpty) {
+                        show('Сначала подключите Gemini.');
+                        return;
+                      }
+
+                      final allow = await confirm(
+                        'Передача кода',
+                        'Отправить выбранный текст в Gemini?',
+                      );
+
+                      if (!allow || !mounted) return;
+
+                      final value = code1000.text;
+
+                      go(1);
+
+                      await process(
+                        '${item.value}\n\n$value',
+                      );
+                    },
+                  ),
+
+                btn(
+                  'Очистить редактор',
+                  Icons.delete_outline,
+                  () => code1000.clear(),
+                ),
+              ]);
+            }
+
+            Widget genesisLog() {
+
+              final records =
+                  prefs.getStringList('genesisLog') ?? [];
+
+              return list([
+
+                heading('ЖУРНАЛ ДЕЙСТВИЙ'),
+
+                card(
+                  const Text(
+                    'В журнале сохраняются последние 40 '
+                    'идентификаторов команд Android. '
+                    'Текст сообщений и номера телефонов '
+                    'в этот журнал не записываются.',
+                  ),
+                ),
+
+                btn(
+                  'Очистить журнал',
+                  Icons.delete_outline,
+                  () async {
+
+                    await prefs.remove('genesisLog');
+
+                    if (mounted) setState(() {});
+                  },
+                ),
+
+                for (final item in records)
+                  card(Text(item)),
+              ]);
+            }
+          }
+          DART
+
+      - name: Connect GENESIS to JARVIS interface
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd nexus
+
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("lib/main.dart")
+
+          source = path.read_text(encoding="utf-8")
+
+          def patch(old, new):
+
+              global source
+
+              if old not in source:
+
+                  raise RuntimeError(
+                      "Не найден фрагмент JARVIS 500: "
+                      + old[:100]
+                  )
+
+              source = source.replace(old, new, 1)
+
+          source = source.replace(
+              "JARVIS 500",
+              "JARVIS 1000"
+          )
+
+          source = source.replace(
+              "J.A.R.V.I.S. 500.0",
+              "J.A.R.V.I.S. 1000.0"
+          )
+
+          source = source.replace(
+              "NEXUS SINGULARITY",
+              "GENESIS"
+          )
+
+          source = source.replace(
+              "SINGULARITY // 500.0",
+              "GENESIS // 1000.0"
+          )
+
+          source = source.replace(
+              "VERSION 500.0",
+              "VERSION 1000.0"
+          )
+
+          source = source.replace(
+              "BUILD 50001",
+              "BUILD 100001"
+          )
+
+          source = source.replace(
+              "VISION X500",
+              "VISION GENESIS"
+          )
+
+          source = source.replace(
+              "SYSTEM CORE 500",
+              "SYSTEM CORE 1000"
+          )
+
+          patch(
+              "import 'dart:async';",
+              "import 'dart:async';\nimport 'dart:convert';"
+          )
+
+          patch(
+              "import 'brain.dart';",
+              "import 'brain.dart';\n\npart 'genesis.dart';"
+          )
+
+          patch(
+              "final chatScroll = ScrollController();",
+              """final chatScroll = ScrollController();
+
+            final timer1000 = TextEditingController(text: '25');
+
+            final alarm1000 = TextEditingController(text: '07:30');
+
+            final phone1000 = TextEditingController();
+
+            final text1000 = TextEditingController();
+
+            final address1000 = TextEditingController();
+
+            final amount1000 = TextEditingController();
+
+            final category1000 = TextEditingController();
+
+            final scenarioName1000 = TextEditingController();
+
+            final code1000 = TextEditingController();
+
+            final selectedActions1000 = <String>[];
+
+            List<String> finance1000 = [];
+
+            List<String> shopping = [];
+
+            List<String> preferences1000 = [];
+
+            double sarcasm1000 = 65;
+
+            double humor1000 = 60;
+
+            double kindness1000 = 85;
+
+            double detail1000 = 55;
+
+            bool sharePreferences1000 = false;"""
+          )
+
+          patch(
+              "owner.text = prefs.getString('owner') ?? 'сэр';",
+              """owner.text = prefs.getString('owner') ?? 'сэр';
+
+              finance1000 =
+                  prefs.getStringList('finance1000') ?? [];
+
+              shopping =
+                  prefs.getStringList('shopping1000') ?? [];
+
+              preferences1000 =
+                  prefs.getStringList('preferences1000') ?? [];
+
+              sarcasm1000 =
+                  prefs.getDouble('sarcasm1000') ?? 65;
+
+              humor1000 =
+                  prefs.getDouble('humor1000') ?? 60;
+
+              kindness1000 =
+                  prefs.getDouble('kindness1000') ?? 85;
+
+              detail1000 =
+                  prefs.getDouble('detail1000') ?? 55;
+
+              sharePreferences1000 =
+                  prefs.getBool('sharePreferences1000') ?? false;"""
+          )
+
+          patch(
+              "chatScroll.dispose();",
+              """timer1000.dispose();
+
+              alarm1000.dispose();
+
+              phone1000.dispose();
+
+              text1000.dispose();
+
+              address1000.dispose();
+
+              amount1000.dispose();
+
+              category1000.dispose();
+
+              scenarioName1000.dispose();
+
+              code1000.dispose();
+
+              chatScroll.dispose();"""
+          )
+
+          patch(
+              "if (cmd == 'привет' ||",
+              """if (await genesisCommand(cmd, raw)) {
+                return;
+              }
+
+              if (!mounted) return;
+
+              if (cmd == 'привет' ||"""
+          )
+
+          source = source.replace(
+              "character: character,",
+              "character: genesisCharacter(),"
+          )
+
+          patch(
+              "case 1:\n        return chat();"
+              if "case 1:\n        return chat();" in source
+              else "case 1:",
+              """case 20:
+                  return genesisControl();
+
+                case 21:
+                  return genesisFinance();
+
+                case 22:
+                  return genesisShopping();
+
+                case 23:
+                  return genesisPersonality();
+
+                case 24:
+                  return genesisPreferences();
+
+                case 25:
+                  return genesisScenarios();
+
+                case 26:
+                  return genesisDeveloper();
+
+                case 27:
+                  return genesisLog();
+
+                case 1:"""
+              + (
+                  "\n                  return chat();"
+                  if "case 1:\n        return chat();" in source
+                  else ""
+              )
+          )
+
+          patch(
+              "heading('ЦЕНТР УПРАВЛЕНИЯ'),",
+              """heading('GENESIS CORE 1000'),
+
+                btn(
+                  'Управление телефоном',
+                  Icons.developer_board,
+                  () => go(20),
+                  primary: true,
+                ),
+
+                btn(
+                  'Финансовый центр',
+                  Icons.account_balance_wallet_outlined,
+                  () => go(21),
+                ),
+
+                btn(
+                  'Список покупок',
+                  Icons.shopping_cart_outlined,
+                  () => go(22),
+                ),
+
+                btn(
+                  'Личность Джарвиса',
+                  Icons.psychology_outlined,
+                  () => go(23),
+                ),
+
+                btn(
+                  'Долговременная память',
+                  Icons.memory,
+                  () => go(24),
+                ),
+
+                btn(
+                  'Мои сценарии',
+                  Icons.auto_awesome,
+                  () => go(25),
+                ),
+
+                btn(
+                  'Режим программиста',
+                  Icons.code,
+                  () => go(26),
+                ),
+
+                btn(
+                  'Журнал действий',
+                  Icons.history,
+                  () => go(27),
+                ),
+
+                heading('ЦЕНТР УПРАВЛЕНИЯ'),"""
+          )
+
+          patch(
+              "heading('МОЙ ДЕНЬ'),",
+              """heading('GENESIS 1000'),
+
+                      btn(
+                        'Управление телефоном',
+                        Icons.bolt,
+                        () => go(20),
+                      ),
+
+                      row(
+                        btn(
+                          'Финансы',
+                          Icons.wallet,
+                          () => go(21),
+                        ),
+
+                        btn(
+                          'Сценарии',
+                          Icons.auto_awesome,
+                          () => go(25),
+                        ),
+                      ),
+
+                      Text(
+                        'Покупок: ${shopping.length}',
+                      ),
+
+                      Text(
+                        'Предпочтений: ${preferences1000.length}',
+                      ),
+
+                      heading('МОЙ ДЕНЬ'),"""
+          )
+
+          patch(
+              "heading('НАСТРОЙКИ СИСТЕМЫ'),",
+              """heading('GENESIS SETTINGS'),
+
+                btn(
+                  'Личность и эмоции',
+                  Icons.psychology_outlined,
+                  () => go(23),
+                ),
+
+                btn(
+                  'Персональная память',
+                  Icons.memory,
+                  () => go(24),
+                ),
+
+                heading('НАСТРОЙКИ СИСТЕМЫ'),"""
+          )
+
+          patch(
+              "const modes = {",
+              """const modes = {
+
+                'Анализ документа':
+                    'Изучи документ. Выдели основные факты, '
+                    'даты и важные условия. Не выдумывай текст.',
+
+                'Разбор ошибки программы':
+                    'Объясни видимую ошибку программного кода '
+                    'и предложи исправления.',
+
+                'Помощник путешественника':
+                    'Переведи надписи на русский язык '
+                    'и объясни их назначение.',
+
+                'Анализ чека':
+                    'Перепиши читаемые названия товаров, '
+                    'цены и общую сумму. '
+                    'Не восстанавливай нечитаемые данные догадками.',
+
+                'Учебный план':
+                    'Определи учебную тему и создай '
+                    'план подготовки на три дня.',
+
+                'Разбор интерфейса':
+                    'Объясни элементы интерфейса на скриншоте.',
+
+                'Создать список действий':
+                    'Составь понятный список действий '
+                    'на основании изображения.',"""
+          )
+
+          patch(
+              "final selected = await picker.pickImage(",
+              """if (source == ImageSource.camera) {
+
+                  final granted =
+                      await native.invokeMethod<bool>(
+                    'cameraPermission',
+                  );
+
+                  if (granted != true) {
+
+                    show(
+                      'Разрешите камеру и повторите действие.',
+                    );
+
+                    return;
+                  }
+                }
+
+                final selected = await picker.pickImage("""
+          )
+
+          path.write_text(
+              source,
+              encoding="utf-8"
+          )
+
+          brain = Path("lib/brain.dart")
+
+          text = brain.read_text(encoding="utf-8")
+
+          text = text.replace(
+              "NEXUS SINGULARITY 500",
+              "GENESIS 1000"
+          )
+
+          brain.write_text(
+              text,
+              encoding="utf-8"
+          )
+
+          print("GENESIS modules successfully connected")
+          PY
+
+      - name: Verify project structure
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd nexus
+
+          test -f lib/main.dart
+          test -f lib/brain.dart
+          test -f lib/reactor.dart
+          test -f lib/genesis.dart
+
+          test -f \
+            android/app/src/main/kotlin/com/jarvis/nexus/MainActivity.kt
+
+          echo "JARVIS 1000 SOURCE FILES"
+
+          wc -l lib/*.dart
+
+          flutter pub get
+
+          dart format lib
+
+      - name: Analyze JARVIS 1000 Dart code
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd nexus
+
+          dart analyze --no-fatal-warnings lib
+
+      - name: Build GENESIS Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cd nexus
+
+          flutter build apk \
+            --debug \
+            --target-platform android-arm64 \
+            --build-name=1000.0.0 \
+            --build-number=100001
+
+          mkdir -p ../AndroidOutput
+
+          cp build/app/outputs/flutter-apk/app-debug.apk \
+            ../AndroidOutput/JARVIS-1000-GENESIS.apk
+
+          cd ..
+
+          sha256sum \
+            AndroidOutput/JARVIS-1000-GENESIS.apk \
+            > AndroidOutput/SHA256.txt
+
+          ls -lh AndroidOutput
+
+      - name: Upload JARVIS 1000 APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-1000-GENESIS-ANDROID
+          path: AndroidOutput/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload JARVIS 1000 source
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-1000-GENESIS-SOURCE
+          path: |
+            nexus/lib/
+            nexus/pubspec.yaml
+            nexus/pubspec.lock
+            nexus/android/app/src/main/kotlin/
+            nexus/android/app/src/main/res/
+            nexus/android/app/src/main/AndroidManifest.xml
+            nexus/android/app/build.gradle.kts
+          if-no-files-found: warn
+          retention-days: 30
