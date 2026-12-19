@@ -1,2939 +1,2967 @@
-      - name: Upgrade Android project to JARVIS 10
-        shell: bash
+name: JARVIS 10.0 Ultimate
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build JARVIS 10 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
         run: |
-          python3 <<'PY'
-          from pathlib import Path
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-          root = Path("jarvis/app")
-          manifest = root / "src/main/AndroidManifest.xml"
-          gradle = root / "build.gradle"
-          java = root / "src/main/java/com/jarvis/arc"
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-          g = gradle.read_text()
+      - name: Create Android project
+        run: |
+          mkdir -p jarvis/app/src/main/java/com/jarvis/ultimate
+          mkdir -p jarvis/app/src/main/res/values
 
-          g = g.replace(
-              "applicationId 'com.jarvis.arc'",
-              "applicationId 'com.jarvis.arc.ten'"
-          )
+          cat > jarvis/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
 
-          g = g.replace(
-              "versionCode 50",
-              "versionCode 100"
-          )
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
 
-          g = g.replace(
-              "versionName '5.0'",
-              "versionName '10.0'"
-          )
+          rootProject.name = "JARVIS10"
+          include ':app'
+          EOF
 
-          gradle.write_text(g)
+          cat > jarvis/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
 
-          m = manifest.read_text()
+          cat > jarvis/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
 
-          m = m.replace(
-              'android:label="J.A.R.V.I.S. 5.0"',
-              'android:label="J.A.R.V.I.S. 10.0"'
-          )
+          cat > jarvis/app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
 
-          m = m.replace(
-              '<application',
-              '''
+          android {
+              namespace 'com.jarvis.ultimate'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.jarvis.ultimate'
+                  minSdk 26
+                  targetSdk 35
+                  versionCode 1000
+                  versionName '10.0'
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              buildTypes {
+                  debug {
+                      minifyEnabled false
+                  }
+                  release {
+                      minifyEnabled false
+                  }
+              }
+          }
+          EOF
+
+      - name: Create application theme
+        run: |
+          cat > jarvis/app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme"
+                  parent="android:style/Theme.Material.NoActionBar">
+                  <item name="android:windowBackground">#07111E</item>
+                  <item name="android:colorAccent">#00E5FF</item>
+                  <item name="android:statusBarColor">#07111E</item>
+                  <item name="android:navigationBarColor">#07111E</item>
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:windowLightStatusBar">false</item>
+              </style>
+          </resources>
+          EOF
+
+      - name: Create Android Manifest
+        run: |
+          cat > jarvis/app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-              <uses-permission android:name="android.permission.VIBRATE"/>
-              <application'''
-          )
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
-          m = m.replace(
-              '</queries>',
-              '''
-              <intent>
-                  <action android:name="android.intent.action.MAIN"/>
-                  <category android:name="android.intent.category.LAUNCHER"/>
-              </intent>
-              </queries>'''
-          )
+              <queries>
+                  <package android:name="com.exteragram.messenger"/>
+                  <package android:name="org.telegram.messenger"/>
+                  <package android:name="com.google.android.youtube"/>
+                  <package android:name="com.android.chrome"/>
 
-          m = m.replace(
-              '</application>',
-              '''
-              <service
-                  android:name="com.jarvis.arc.BuddyService"
-                  android:exported="false"
-                  android:foregroundServiceType="specialUse">
+                  <intent>
+                      <action android:name="android.intent.action.TTS_SERVICE"/>
+                  </intent>
 
-                  <property
-                      android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                      android:value="User enabled floating animated desktop companion and quick controls"/>
-              </service>
-              </application>'''
-          )
+                  <intent>
+                      <action android:name="android.speech.RecognitionService"/>
+                  </intent>
+              </queries>
 
-          manifest.write_text(m)
+              <application
+                  android:label="J.A.R.V.I.S. 10"
+                  android:theme="@style/AppTheme"
+                  android:allowBackup="false"
+                  android:usesCleartextTraffic="false"
+                  android:supportsRtl="true">
 
-          print("JARVIS 10.0 Android project upgraded")
-          PY
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:windowSoftInputMode="adjustResize">
 
-      - name: Create living animated robot
-        shell: bash
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+
+                  </activity>
+
+                  <service
+                      android:name=".PetService"
+                      android:exported="false"
+                      android:foregroundServiceType="specialUse">
+
+                      <property
+                          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                          android:value="User enabled floating animated virtual pet"/>
+
+                  </service>
+
+              </application>
+
+          </manifest>
+          EOF
+
+      - name: Create animated virtual pet
         run: |
-          cd jarvis/app/src/main/java/com/jarvis/arc
-
-          cat > BuddyView.java <<'EOF'
-          package com.jarvis.arc;
+          cat > jarvis/app/src/main/java/com/jarvis/ultimate/PetView.java <<'EOF'
+          package com.jarvis.ultimate;
 
           import android.content.Context;
-          import android.graphics.*;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.graphics.RectF;
           import android.os.SystemClock;
           import android.view.View;
 
-          public class BuddyView extends View {
+          public class PetView extends View {
 
               private final Paint paint =
                   new Paint(Paint.ANTI_ALIAS_FLAG);
 
-              private int accent = Color.rgb(0,220,255);
+              private int petColor = Color.CYAN;
 
-              private int mood = 0;
-
-              private long lastTouch =
-                  SystemClock.elapsedRealtime();
-
-              private boolean preview = false;
-
-              public BuddyView(Context context) {
+              public PetView(Context context) {
                   super(context);
-                  setContentDescription("Питомец Джарвис");
               }
 
-              public void setAccent(int color) {
-                  accent = color;
+              public void changeColor(int color) {
+                  petColor = color;
                   invalidate();
-              }
-
-              public void setPreview(boolean value) {
-                  preview = value;
-              }
-
-              public void setMood(int value) {
-                  mood = value;
-                  invalidate();
-              }
-
-              public void wake() {
-                  lastTouch = SystemClock.elapsedRealtime();
-                  invalidate();
-              }
-
-              private void fill(int c) {
-                  paint.setShader(null);
-                  paint.setStyle(Paint.Style.FILL);
-                  paint.setColor(c);
-                  paint.setAlpha(255);
-              }
-
-              private void stroke(int c,float width) {
-                  paint.setShader(null);
-                  paint.setStyle(Paint.Style.STROKE);
-                  paint.setStrokeWidth(width);
-                  paint.setStrokeCap(Paint.Cap.ROUND);
-                  paint.setColor(c);
-                  paint.setAlpha(255);
-              }
-
-              private void rect(
-                  Canvas c,float x,float y,
-                  float w,float h,float r,int color
-              ) {
-                  fill(color);
-                  c.drawRoundRect(
-                      new RectF(x,y,x+w,y+h),
-                      r,r,paint
-                  );
-              }
-
-              private void circle(
-                  Canvas c,float x,float y,
-                  float r,int color
-              ) {
-                  fill(color);
-                  c.drawCircle(x,y,r,paint);
               }
 
               @Override
-              protected void onDraw(Canvas c) {
+              protected void onDraw(Canvas canvas) {
+                  super.onDraw(canvas);
 
-                  super.onDraw(c);
+                  float w = getWidth();
+                  float h = getHeight();
+                  float size = Math.min(w, h);
 
-                  float size = Math.min(getWidth(),getHeight());
+                  float time =
+                      SystemClock.uptimeMillis() / 1000f;
 
-                  if(size<1) return;
+                  float cx = w / 2f;
+                  float cy = h / 2f
+                      + (float)Math.sin(time * 2.6f)
+                      * size * 0.045f;
 
-                  float scale = size/120f;
-
-                  long now = SystemClock.elapsedRealtime();
-
-                  float t = (now%600000)/1000f;
-
-                  boolean sleeping =
-                      !preview &&
-                      now-lastTouch>60000 &&
-                      mood!=2;
-
-                  boolean blink = now%4300<170;
-
-                  float floating =
-                      (float)Math.sin(t*2.6f)*3.2f;
-
-                  c.save();
-
-                  c.translate(
-                      (getWidth()-size)/2f,
-                      (getHeight()-size)/2f
-                  );
-
-                  c.scale(scale,scale);
-
-                  int glow = Color.argb(
-                      80,
-                      Color.red(accent),
-                      Color.green(accent),
-                      Color.blue(accent)
-                  );
+                  float r = size * 0.29f;
 
                   paint.setStyle(Paint.Style.FILL);
-                  paint.setAlpha(255);
 
-                  paint.setShader(
-                      new RadialGradient(
-                          60,63,58,
-                          new int[]{glow,Color.TRANSPARENT},
-                          null,Shader.TileMode.CLAMP
-                      )
+                  for (int i = 5; i >= 1; i--) {
+                      paint.setColor(petColor);
+                      paint.setAlpha(12);
+
+                      canvas.drawCircle(
+                          cx,
+                          cy,
+                          r + i * size * 0.032f,
+                          paint
+                      );
+                  }
+
+                  paint.setAlpha(255);
+                  paint.setColor(Color.rgb(8, 30, 48));
+
+                  canvas.drawCircle(cx, cy, r, paint);
+
+                  paint.setStyle(Paint.Style.STROKE);
+                  paint.setStrokeWidth(size * 0.025f);
+                  paint.setColor(petColor);
+
+                  canvas.drawCircle(cx, cy, r, paint);
+
+                  float ring = r * 1.26f;
+
+                  RectF orbit = new RectF(
+                      cx - ring,
+                      cy - ring,
+                      cx + ring,
+                      cy + ring
                   );
 
-                  c.drawCircle(60,63,58,paint);
+                  paint.setStrokeWidth(size * 0.012f);
 
-                  paint.setShader(null);
-
-                  fill(Color.argb(60,0,0,0));
-
-                  c.drawOval(
-                      new RectF(31,105,89,112),
+                  canvas.drawArc(
+                      orbit,
+                      time * 65f,
+                      110f,
+                      false,
                       paint
                   );
 
-                  c.translate(0,floating);
-
-                  stroke(accent,3);
-
-                  c.drawLine(60,25,60,12,paint);
-
-                  circle(
-                      c,60,10,
-                      4+(float)Math.sin(t*4)*0.6f,
-                      accent
+                  canvas.drawArc(
+                      orbit,
+                      time * 65f + 180f,
+                      70f,
+                      false,
+                      paint
                   );
 
-                  rect(c,12,35,13,25,6,
-                      Color.rgb(46,69,89));
+                  paint.setStyle(Paint.Style.FILL);
 
-                  rect(c,95,35,13,25,6,
-                      Color.rgb(46,69,89));
+                  boolean blink =
+                      SystemClock.uptimeMillis() % 3900 < 160;
 
-                  rect(c,13,40,5,14,3,accent);
-                  rect(c,102,40,5,14,3,accent);
+                  float eyeHeight =
+                      blink ? r * 0.035f : r * 0.22f;
 
-                  rect(c,20,20,80,52,19,
-                      Color.rgb(194,214,229));
+                  float eyeWidth = r * 0.105f;
 
-                  rect(c,23,22,74,46,17,
-                      Color.rgb(222,238,248));
+                  for (int direction : new int[]{-1, 1}) {
 
-                  rect(c,27,26,66,38,14,
-                      Color.rgb(5,20,34));
+                      float x =
+                          cx + direction * r * 0.35f;
 
-                  rect(c,31,29,58,5,3,
-                      Color.rgb(14,42,57));
-
-                  int eyeColor = mood==2
-                      ?Color.rgb(255,140,72)
-                      :accent;
-
-                  if(sleeping||blink) {
-
-                      stroke(eyeColor,3.4f);
-
-                      c.drawLine(39,44,49,44,paint);
-                      c.drawLine(71,44,81,44,paint);
-
-                  } else if(mood==1) {
-
-                      stroke(eyeColor,4);
-
-                      c.drawArc(
-                          new RectF(36,37,52,53),
-                          205,130,false,paint
-                      );
-
-                      c.drawArc(
-                          new RectF(68,37,84,53),
-                          205,130,false,paint
-                      );
-
-                  } else {
-
-                      float look =
-                          (float)Math.sin(t*0.9f)*1.5f;
-
-                      rect(c,38+look,36,11,16,5,
-                          eyeColor);
-
-                      rect(c,71+look,36,11,16,5,
-                          eyeColor);
-
-                      circle(c,42+look,40,2,
-                          Color.WHITE);
-
-                      circle(c,75+look,40,2,
-                          Color.WHITE);
-                  }
-
-                  stroke(eyeColor,2.3f);
-
-                  if(mood==2) {
-
-                      c.drawArc(
-                          new RectF(54,54,66,62),
-                          205,130,false,paint
-                      );
-
-                  } else {
-
-                      c.drawArc(
-                          new RectF(54,49,66,58),
-                          20,140,false,paint
-                      );
-                  }
-
-                  rect(c,43,69,34,10,5,
-                      Color.rgb(59,87,105));
-
-                  rect(c,34,74,52,26,12,
-                      Color.rgb(197,219,233));
-
-                  rect(c,39,77,42,20,9,
-                      Color.rgb(29,53,72));
-
-                  circle(c,60,87,9,
-                      Color.rgb(8,25,43));
-
-                  stroke(accent,2);
-
-                  c.drawCircle(60,87,7,paint);
-
-                  circle(c,60,87,4,accent);
-                  circle(c,60,87,1.8f,Color.WHITE);
-
-                  c.save();
-
-                  c.rotate(
-                      (float)Math.sin(t*2f)*8,
-                      31,77
-                  );
-
-                  rect(c,23,73,10,21,5,
-                      Color.rgb(196,217,230));
-
-                  rect(c,23,87,10,7,3,accent);
-
-                  c.restore();
-
-                  c.save();
-
-                  c.rotate(
-                      -(float)Math.sin(t*2f)*8,
-                      89,77
-                  );
-
-                  rect(c,87,73,10,21,5,
-                      Color.rgb(196,217,230));
-
-                  rect(c,87,87,10,7,3,accent);
-
-                  c.restore();
-
-                  for(int i=0;i<3;i++) {
-
-                      int alpha =
-                          170-(i*45);
-
-                      fill(Color.argb(
-                          alpha,
-                          Color.red(accent),
-                          Color.green(accent),
-                          Color.blue(accent)
-                      ));
-
-                      c.drawOval(
-                          new RectF(
-                              44+i*3,
-                              100+i*3,
-                              76-i*3,
-                              104+i*3
-                          ),
+                      canvas.drawRoundRect(
+                          x - eyeWidth,
+                          cy - r * 0.13f - eyeHeight,
+                          x + eyeWidth,
+                          cy - r * 0.13f + eyeHeight,
+                          eyeWidth,
+                          eyeWidth,
                           paint
                       );
                   }
 
-                  if(sleeping) {
+                  paint.setStyle(Paint.Style.STROKE);
+                  paint.setStrokeCap(Paint.Cap.ROUND);
+                  paint.setStrokeWidth(r * 0.065f);
 
-                      fill(Color.WHITE);
+                  RectF mouth = new RectF(
+                      cx - r * 0.30f,
+                      cy + r * 0.05f,
+                      cx + r * 0.30f,
+                      cy + r * 0.43f
+                  );
 
-                      paint.setTextSize(12);
+                  canvas.drawArc(
+                      mouth,
+                      25f,
+                      130f,
+                      false,
+                      paint
+                  );
 
-                      paint.setTypeface(
-                          Typeface.DEFAULT_BOLD
-                      );
-
-                      c.drawText(
-                          "Z",
-                          92,
-                          19+(float)Math.sin(t)*3,
-                          paint
-                      );
-                  }
-
-                  c.restore();
-
-                  if(isShown()) {
-                      postInvalidateDelayed(
-                          sleeping?120:40
-                      );
-                  }
+                  postInvalidateDelayed(33);
               }
           }
           EOF
 
-      - name: Create phone control system
-        shell: bash
+      - name: Create floating pet service
         run: |
-          cd jarvis/app/src/main/java/com/jarvis/arc
-
-          cat > PhoneTools.java <<'EOF'
-          package com.jarvis.arc;
-
-          import android.content.*;
-          import android.media.AudioManager;
-          import android.view.KeyEvent;
-          import android.os.*;
-          import android.net.*;
-          import android.provider.Settings;
-          import android.provider.MediaStore;
-
-          import java.util.Locale;
-
-          public class PhoneTools {
-
-              public static void media(
-                  Context context,int code
-              ) {
-
-                  AudioManager audio =
-                      (AudioManager)context.getSystemService(
-                          Context.AUDIO_SERVICE
-                      );
-
-                  long time = SystemClock.uptimeMillis();
-
-                  audio.dispatchMediaKeyEvent(
-                      new KeyEvent(
-                          time,time,
-                          KeyEvent.ACTION_DOWN,
-                          code,0
-                      )
-                  );
-
-                  audio.dispatchMediaKeyEvent(
-                      new KeyEvent(
-                          time,time,
-                          KeyEvent.ACTION_UP,
-                          code,0
-                      )
-                  );
-              }
-
-              public static void volume(
-                  Context context,boolean up
-              ) {
-
-                  AudioManager audio =
-                      (AudioManager)context.getSystemService(
-                          Context.AUDIO_SERVICE
-                      );
-
-                  audio.adjustStreamVolume(
-                      AudioManager.STREAM_MUSIC,
-                      up
-                          ?AudioManager.ADJUST_RAISE
-                          :AudioManager.ADJUST_LOWER,
-                      AudioManager.FLAG_SHOW_UI
-                  );
-              }
-
-              public static int battery(Context context) {
-
-                  BatteryManager manager =
-                      (BatteryManager)context.getSystemService(
-                          Context.BATTERY_SERVICE
-                      );
-
-                  return manager.getIntProperty(
-                      BatteryManager.BATTERY_PROPERTY_CAPACITY
-                  );
-              }
-
-              public static String batteryInfo(Context context) {
-
-                  Intent status = context.registerReceiver(
-                      null,
-                      new IntentFilter(
-                          Intent.ACTION_BATTERY_CHANGED
-                      )
-                  );
-
-                  if(status==null) {
-                      return "Информация о батарее недоступна.";
-                  }
-
-                  int temperature=status.getIntExtra(
-                      BatteryManager.EXTRA_TEMPERATURE,-1
-                  );
-
-                  int plugged=status.getIntExtra(
-                      BatteryManager.EXTRA_PLUGGED,0
-                  );
-
-                  int voltage=status.getIntExtra(
-                      BatteryManager.EXTRA_VOLTAGE,-1
-                  );
-
-                  String temp=temperature<0
-                      ?"неизвестна"
-                      :String.format(
-                          Locale.US,
-                          "%.1f °C",
-                          temperature/10f
-                      );
-
-                  return "Заряд: "+battery(context)+"%"+
-                      "\nТемпература: "+temp+
-                      "\nПитание: "+
-                      (plugged==0
-                          ?"от аккумулятора"
-                          :"подключено")+
-                      "\nНапряжение: "+
-                      (voltage<0
-                          ?"неизвестно"
-                          :voltage+" мВ");
-              }
-
-              public static String network(Context context) {
-
-                  try {
-
-                      ConnectivityManager cm =
-                          (ConnectivityManager)context
-                              .getSystemService(
-                                  Context.CONNECTIVITY_SERVICE
-                              );
-
-                      NetworkCapabilities cap =
-                          cm.getNetworkCapabilities(
-                              cm.getActiveNetwork()
-                          );
-
-                      if(cap==null) return "Нет сети";
-
-                      if(cap.hasTransport(
-                          NetworkCapabilities.TRANSPORT_VPN
-                      )) return "VPN";
-
-                      if(cap.hasTransport(
-                          NetworkCapabilities.TRANSPORT_WIFI
-                      )) return "Wi-Fi";
-
-                      if(cap.hasTransport(
-                          NetworkCapabilities.TRANSPORT_CELLULAR
-                      )) return "Мобильная сеть";
-
-                      return "Подключено";
-
-                  } catch(Exception e) {
-                      return "Нет данных";
-                  }
-              }
-
-              public static String uptime() {
-
-                  long minutes =
-                      SystemClock.elapsedRealtime()/60000L;
-
-                  return (minutes/60)+" ч. "+
-                      (minutes%60)+" мин.";
-              }
-
-              public static Intent tool(String name) {
-
-                  switch(name) {
-
-                      case "camera":
-                          return new Intent(
-                              MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA
-                          );
-
-                      case "gallery":
-                          return new Intent(
-                              Intent.ACTION_VIEW,
-                              MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                          );
-
-                      case "phone":
-                          return new Intent(
-                              Intent.ACTION_DIAL
-                          );
-
-                      case "contacts":
-                          return new Intent(
-                              Intent.ACTION_VIEW,
-                              android.provider.ContactsContract
-                                  .Contacts.CONTENT_URI
-                          );
-
-                      case "calendar":
-                          return new Intent(
-                              Intent.ACTION_MAIN
-                          ).addCategory(
-                              Intent.CATEGORY_APP_CALENDAR
-                          );
-
-                      case "calculator":
-                          return new Intent(
-                              Intent.ACTION_MAIN
-                          ).addCategory(
-                              Intent.CATEGORY_APP_CALCULATOR
-                          );
-
-                      case "files":
-                          return new Intent(
-                              Intent.ACTION_OPEN_DOCUMENT
-                          ).addCategory(
-                              Intent.CATEGORY_OPENABLE
-                          ).setType("*/*");
-
-                      case "wifi":
-                          return new Intent(
-                              Settings.ACTION_WIFI_SETTINGS
-                          );
-
-                      case "bluetooth":
-                          return new Intent(
-                              Settings.ACTION_BLUETOOTH_SETTINGS
-                          );
-
-                      case "display":
-                          return new Intent(
-                              Settings.ACTION_DISPLAY_SETTINGS
-                          );
-
-                      case "sound":
-                          return new Intent(
-                              Settings.ACTION_SOUND_SETTINGS
-                          );
-
-                      case "nfc":
-                          return new Intent(
-                              Settings.ACTION_NFC_SETTINGS
-                          );
-
-                      case "location":
-                          return new Intent(
-                              Settings.ACTION_LOCATION_SOURCE_SETTINGS
-                          );
-
-                      case "apps":
-                          return new Intent(
-                              Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS
-                          );
-
-                      case "power":
-                          return new Intent(
-                              Settings.ACTION_BATTERY_SAVER_SETTINGS
-                          );
-
-                      case "storage":
-                          return new Intent(
-                              Settings.ACTION_INTERNAL_STORAGE_SETTINGS
-                          );
-
-                      default:
-                          return new Intent(
-                              Settings.ACTION_SETTINGS
-                          );
-                  }
-              }
-
-              public static boolean launch(
-                  Context context,Intent intent
-              ) {
-
-                  try {
-
-                      intent.addFlags(
-                          Intent.FLAG_ACTIVITY_NEW_TASK
-                      );
-
-                      context.startActivity(intent);
-
-                      return true;
-
-                  } catch(Exception e) {
-                      return false;
-                  }
-              }
-          }
-          EOF
-
-      - name: Create floating desktop companion
-        shell: bash
-        run: |
-          cd jarvis/app/src/main/java/com/jarvis/arc
-
-          cat > BuddyService.java <<'EOF'
-          package com.jarvis.arc;
+          cat > jarvis/app/src/main/java/com/jarvis/ultimate/PetService.java <<'EOF'
+          package com.jarvis.ultimate;
 
           import android.app.*;
           import android.content.*;
           import android.graphics.*;
-          import android.graphics.drawable.GradientDrawable;
           import android.os.*;
           import android.provider.Settings;
           import android.view.*;
-          import android.widget.*;
 
-          import java.util.Random;
+          public class PetService extends Service {
 
-          public class BuddyService extends Service {
-
-              public static final String STOP =
-                  "com.jarvis.arc.STOP_BUDDY";
-
-              public static final String REFRESH =
-                  "com.jarvis.arc.REFRESH_BUDDY";
-
-              private static final String CHANNEL =
-                  "jarvis_buddy_service";
-
-              private static final int NOTICE=1010;
-
-              private WindowManager wm;
-
-              private WindowManager.LayoutParams petParams;
-
-              private WindowManager.LayoutParams menuParams;
-
-              private BuddyView pet;
-
-              private LinearLayout menu;
-
-              private TextView bubble;
-
-              private SharedPreferences prefs;
-
-              private final Handler handler =
-                  new Handler(Looper.getMainLooper());
-
-              private final Random random = new Random();
-
-              private float downX,downY;
-
-              private int startX,startY;
-
-              private boolean moved=false;
-
-              private long lastReward=0;
-
-              private long lastBatteryWarning=0;
-
-              private boolean started=false;
-
-              private int dp(int value) {
-
-                  return Math.round(
-                      value*getResources()
-                          .getDisplayMetrics().density
-                  );
-              }
-
-              private int color() {
-                  return prefs.getInt(
-                      "buddyColor",
-                      Color.rgb(28,218,255)
-                  );
-              }
-
-              private String owner() {
-                  return prefs.getString("owner","сэр");
-              }
-
-              private String petName() {
-                  return prefs.getString("buddyName","ARC");
-              }
-
-              private int screenW() {
-                  return getResources()
-                      .getDisplayMetrics().widthPixels;
-              }
-
-              private int screenH() {
-                  return getResources()
-                      .getDisplayMetrics().heightPixels;
-              }
-
-              private int clamp(
-                  int value,int min,int max
-              ) {
-
-                  return Math.max(
-                      min,
-                      Math.min(value,Math.max(min,max))
-                  );
-              }
-
-              @Override
-              public IBinder onBind(Intent intent) {
-                  return null;
-              }
+              private WindowManager manager;
+              private PetView pet;
+              private WindowManager.LayoutParams params;
 
               @Override
               public void onCreate() {
-
                   super.onCreate();
 
-                  prefs=getSharedPreferences(
-                      "jarvis_arc_5",
-                      MODE_PRIVATE
-                  );
-
-                  wm=(WindowManager)getSystemService(
-                      WINDOW_SERVICE
-                  );
-              }
-
-              private void notification() {
-
-                  NotificationManager nm =
-                      getSystemService(
-                          NotificationManager.class
-                      );
+                  NotificationManager notifications =
+                      getSystemService(NotificationManager.class);
 
                   NotificationChannel channel =
                       new NotificationChannel(
-                          CHANNEL,
-                          "Экранный помощник",
+                          "jarvis_pet",
+                          "Виртуальный питомец",
                           NotificationManager.IMPORTANCE_LOW
                       );
 
-                  channel.setShowBadge(false);
+                  notifications.createNotificationChannel(channel);
 
-                  nm.createNotificationChannel(channel);
+                  Intent open =
+                      new Intent(this, MainActivity.class);
 
-                  Intent open=new Intent(
-                      this,MainActivity.class
-                  );
-
-                  PendingIntent openIntent =
+                  PendingIntent pending =
                       PendingIntent.getActivity(
-                          this,100,open,
-                          PendingIntent.FLAG_UPDATE_CURRENT |
+                          this,
+                          1,
+                          open,
                           PendingIntent.FLAG_IMMUTABLE
+                          | PendingIntent.FLAG_UPDATE_CURRENT
                       );
 
-                  Intent stop=new Intent(
-                      this,BuddyService.class
+                  Intent stop =
+                      new Intent(this, PetService.class);
+
+                  stop.setAction("STOP");
+
+                  PendingIntent stopPending =
+                      PendingIntent.getService(
+                          this,
+                          2,
+                          stop,
+                          PendingIntent.FLAG_IMMUTABLE
+                          | PendingIntent.FLAG_UPDATE_CURRENT
+                      );
+
+                  Notification notification =
+                      new Notification.Builder(
+                          this,
+                          "jarvis_pet"
+                      )
+                      .setContentTitle("J.A.R.V.I.S. 10")
+                      .setContentText("Питомец активен")
+                      .setSmallIcon(
+                          android.R.drawable.ic_dialog_info
+                      )
+                      .setContentIntent(pending)
+                      .setOngoing(true)
+                      .addAction(
+                          android.R.drawable.ic_menu_close_clear_cancel,
+                          "Остановить",
+                          stopPending
+                      )
+                      .build();
+
+                  startForeground(10, notification);
+
+                  if (!Settings.canDrawOverlays(this)) {
+                      stopSelf();
+                      return;
+                  }
+
+                  manager =
+                      (WindowManager)getSystemService(
+                          WINDOW_SERVICE
+                      );
+
+                  pet = new PetView(this);
+
+                  SharedPreferences prefs =
+                      getSharedPreferences(
+                          "jarvis",
+                          MODE_PRIVATE
+                      );
+
+                  int size =
+                      (int)(
+                          prefs.getInt("petSize", 120)
+                          * getResources()
+                              .getDisplayMetrics()
+                              .density
+                      );
+
+                  pet.changeColor(
+                      prefs.getInt("petColor", Color.CYAN)
                   );
 
-                  stop.setAction(STOP);
-
-                  PendingIntent stopIntent =
-                      PendingIntent.getService(
-                          this,101,stop,
-                          PendingIntent.FLAG_UPDATE_CURRENT |
-                          PendingIntent.FLAG_IMMUTABLE
+                  params =
+                      new WindowManager.LayoutParams(
+                          size,
+                          size,
+                          WindowManager.LayoutParams
+                              .TYPE_APPLICATION_OVERLAY,
+                          WindowManager.LayoutParams
+                              .FLAG_NOT_FOCUSABLE,
+                          PixelFormat.TRANSLUCENT
                       );
 
-                  Notification notice =
-                      new Notification.Builder(this,CHANNEL)
-                          .setContentTitle(
-                              "J.A.R.V.I.S. 10.0"
-                          )
-                          .setContentText(
-                              petName()+
-                              " находится на экране"
-                          )
-                          .setSmallIcon(
-                              com.jarvis.arc.R.drawable.reactor
-                          )
-                          .setContentIntent(openIntent)
-                          .setOngoing(true)
-                          .setOnlyAlertOnce(true)
-                          .addAction(
-                              new Notification.Action.Builder(
-                                  android.R.drawable.ic_menu_close_clear_cancel,
-                                  "Скрыть питомца",
-                                  stopIntent
-                              ).build()
-                          )
-                          .build();
+                  params.gravity =
+                      Gravity.TOP | Gravity.START;
 
-                  startForeground(NOTICE,notice);
+                  params.x = 40;
+                  params.y = 250;
+
+                  pet.setOnTouchListener(
+                      new View.OnTouchListener() {
+
+                          int initialX;
+                          int initialY;
+                          float touchX;
+                          float touchY;
+                          boolean moved;
+
+                          @Override
+                          public boolean onTouch(
+                              View view,
+                              MotionEvent event
+                          ) {
+
+                              switch (
+                                  event.getActionMasked()
+                              ) {
+
+                                  case MotionEvent.ACTION_DOWN:
+
+                                      initialX = params.x;
+                                      initialY = params.y;
+
+                                      touchX = event.getRawX();
+                                      touchY = event.getRawY();
+
+                                      moved = false;
+                                      return true;
+
+                                  case MotionEvent.ACTION_MOVE:
+
+                                      float dx =
+                                          event.getRawX()
+                                          - touchX;
+
+                                      float dy =
+                                          event.getRawY()
+                                          - touchY;
+
+                                      if (
+                                          Math.abs(dx) > 12
+                                          || Math.abs(dy) > 12
+                                      ) {
+                                          moved = true;
+                                      }
+
+                                      params.x =
+                                          initialX + (int)dx;
+
+                                      params.y =
+                                          initialY + (int)dy;
+
+                                      if (pet.isAttachedToWindow()) {
+                                          manager.updateViewLayout(
+                                              pet,
+                                              params
+                                          );
+                                      }
+
+                                      return true;
+
+                                  case MotionEvent.ACTION_UP:
+
+                                      if (!moved) {
+                                          try {
+                                              pending.send();
+                                          } catch (
+                                              PendingIntent
+                                                  .CanceledException e
+                                          ) {
+                                              // Notification expired.
+                                          }
+                                      }
+
+                                      return true;
+                              }
+
+                              return false;
+                          }
+                      }
+                  );
+
+                  try {
+                      manager.addView(pet, params);
+                  } catch (RuntimeException e) {
+                      stopSelf();
+                  }
               }
 
               @Override
               public int onStartCommand(
-                  Intent intent,int flags,int startId
+                  Intent intent,
+                  int flags,
+                  int startId
               ) {
 
-                  if(intent!=null&&
-                     STOP.equals(intent.getAction())) {
-
-                      stopSelf();
-
-                      return START_NOT_STICKY;
-                  }
-
-                  if(!Settings.canDrawOverlays(this)) {
-
-                      stopSelf();
-
-                      return START_NOT_STICKY;
-                  }
-
-                  try {
-
-                      notification();
-
-                      if(started) {
-
-                          hideMenu();
-                          hideBubble();
-                          removePet();
-                      }
-
-                      createPet();
-
-                      started=true;
-
-                      handler.removeCallbacks(check);
-
-                      handler.postDelayed(check,15000);
-
-                      say("Я здесь, "+owner()+"!");
-
-                  } catch(Exception e) {
-
-                      Toast.makeText(
-                          this,
-                          "Не удалось показать помощника: "+
-                          e.getMessage(),
-                          Toast.LENGTH_LONG
-                      ).show();
-
+                  if (
+                      intent != null
+                      && "STOP".equals(intent.getAction())
+                  ) {
                       stopSelf();
                   }
 
                   return START_NOT_STICKY;
               }
 
-              private WindowManager.LayoutParams params(
-                  int width,int height
-              ) {
+              @Override
+              public void onDestroy() {
 
-                  WindowManager.LayoutParams p =
-                      new WindowManager.LayoutParams(
-                          width,height,
-                          WindowManager.LayoutParams
-                              .TYPE_APPLICATION_OVERLAY,
-                          WindowManager.LayoutParams
-                              .FLAG_NOT_FOCUSABLE |
-                          WindowManager.LayoutParams
-                              .FLAG_NOT_TOUCH_MODAL,
-                          PixelFormat.TRANSLUCENT
-                      );
-
-                  p.gravity=Gravity.TOP|Gravity.START;
-
-                  return p;
-              }
-
-              private void createPet() {
-
-                  pet=new BuddyView(this);
-
-                  pet.setAccent(color());
-
-                  int s=dp(
-                      prefs.getInt("buddySize",86)
-                  );
-
-                  petParams=params(s,s);
-
-                  petParams.x=clamp(
-                      prefs.getInt(
-                          "buddyX",screenW()-s-dp(10)
-                      ),
-                      0,screenW()-s
-                  );
-
-                  petParams.y=clamp(
-                      prefs.getInt(
-                          "buddyY",screenH()/3
-                      ),
-                      0,screenH()-s-dp(40)
-                  );
-
-                  pet.setOnTouchListener((view,event)->{
-
-                      switch(event.getActionMasked()) {
-
-                          case MotionEvent.ACTION_DOWN:
-
-                              downX=event.getRawX();
-                              downY=event.getRawY();
-
-                              startX=petParams.x;
-                              startY=petParams.y;
-
-                              moved=false;
-
-                              pet.wake();
-
-                              return true;
-
-                          case MotionEvent.ACTION_MOVE:
-
-                              int dx=Math.round(
-                                  event.getRawX()-downX
-                              );
-
-                              int dy=Math.round(
-                                  event.getRawY()-downY
-                              );
-
-                              if(Math.abs(dx)>dp(6)||
-                                 Math.abs(dy)>dp(6)) {
-
-                                  moved=true;
-
-                                  hideMenu();
-                                  hideBubble();
-                              }
-
-                              if(moved) {
-
-                                  petParams.x=clamp(
-                                      startX+dx,0,
-                                      screenW()-petParams.width
-                                  );
-
-                                  petParams.y=clamp(
-                                      startY+dy,0,
-                                      screenH()-petParams.height-dp(30)
-                                  );
-
-                                  try {
-
-                                      wm.updateViewLayout(
-                                          pet,petParams
-                                      );
-
-                                  } catch(Exception ignored) {}
-                              }
-
-                              return true;
-
-                          case MotionEvent.ACTION_UP:
-
-                              if(!moved) {
-
-                                  view.performClick();
-
-                                  reward();
-
-                                  if(menu==null) {
-                                      showMenu();
-                                  } else {
-                                      hideMenu();
-                                      randomPhrase();
-                                  }
-
-                              } else {
-
-                                  prefs.edit()
-                                      .putInt(
-                                          "buddyX",petParams.x
-                                      )
-                                      .putInt(
-                                          "buddyY",petParams.y
-                                      )
-                                      .apply();
-                              }
-
-                              return true;
-
-                          case MotionEvent.ACTION_CANCEL:
-
-                              return true;
-                      }
-
-                      return false;
-                  });
-
-                  wm.addView(pet,petParams);
-              }
-
-              private void reward() {
-
-                  long now=SystemClock.elapsedRealtime();
-
-                  if(now-lastReward<1500) return;
-
-                  lastReward=now;
-
-                  int xp=prefs.getInt("buddyXP",0)+5;
-
-                  int friendship=Math.min(
-                      100,
-                      prefs.getInt("friendship",20)+1
-                  );
-
-                  prefs.edit()
-                      .putInt("buddyXP",xp)
-                      .putInt("friendship",friendship)
-                      .apply();
-
-                  if(pet!=null) {
-                      pet.setMood(1);
+                  if (
+                      manager != null
+                      && pet != null
+                      && pet.isAttachedToWindow()
+                  ) {
+                      manager.removeView(pet);
                   }
 
-                  handler.postDelayed(()->{
+                  stopForeground(STOP_FOREGROUND_REMOVE);
 
-                      if(pet!=null) {
-                          pet.setMood(
-                              PhoneTools.battery(this)<=15
-                                  ?2:0
+                  super.onDestroy();
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) {
+                  return null;
+              }
+          }
+          EOF
+
+      - name: Create Gemini AI engine
+        run: |
+          cat > jarvis/app/src/main/java/com/jarvis/ultimate/GeminiEngine.java <<'EOF'
+          package com.jarvis.ultimate;
+
+          import java.io.*;
+          import java.net.*;
+          import java.nio.charset.StandardCharsets;
+          import java.util.*;
+          import org.json.*;
+
+          public class GeminiEngine {
+
+              private static final String BASE =
+                  "https://generativelanguage.googleapis.com/v1beta/";
+
+              private static class ApiException
+                  extends IOException {
+
+                  final int status;
+
+                  ApiException(int status, String message) {
+                      super(message);
+                      this.status = status;
+                  }
+              }
+
+              private static JSONObject request(
+                  String address,
+                  String key,
+                  JSONObject body
+              ) throws Exception {
+
+                  HttpURLConnection connection =
+                      (HttpURLConnection)
+                      new URL(address).openConnection();
+
+                  connection.setConnectTimeout(15000);
+                  connection.setReadTimeout(45000);
+
+                  connection.setRequestProperty(
+                      "x-goog-api-key",
+                      key
+                  );
+
+                  connection.setRequestProperty(
+                      "Content-Type",
+                      "application/json; charset=UTF-8"
+                  );
+
+                  try {
+
+                      if (body != null) {
+
+                          connection.setRequestMethod("POST");
+                          connection.setDoOutput(true);
+
+                          try (
+                              OutputStream output =
+                                  connection.getOutputStream()
+                          ) {
+
+                              output.write(
+                                  body.toString()
+                                      .getBytes(
+                                          StandardCharsets.UTF_8
+                                      )
+                              );
+                          }
+                      }
+
+                      int status =
+                          connection.getResponseCode();
+
+                      InputStream stream =
+                          status >= 400
+                          ? connection.getErrorStream()
+                          : connection.getInputStream();
+
+                      if (stream == null) {
+                          throw new ApiException(
+                              status,
+                              "Ошибка API: HTTP " + status
                           );
                       }
 
-                  },3500);
+                      StringBuilder result =
+                          new StringBuilder();
+
+                      try (
+                          BufferedReader reader =
+                              new BufferedReader(
+                                  new InputStreamReader(
+                                      stream,
+                                      StandardCharsets.UTF_8
+                                  )
+                              )
+                      ) {
+
+                          String line;
+
+                          while (
+                              (line = reader.readLine()) != null
+                          ) {
+                              result.append(line);
+                          }
+                      }
+
+                      if (status >= 400) {
+
+                          String message;
+
+                          switch (status) {
+                              case 400:
+                              case 403:
+                                  message =
+                                      "Проверьте API-ключ и доступ к Gemini.";
+                                  break;
+
+                              case 429:
+                                  message =
+                                      "Превышен лимит запросов Gemini.";
+                                  break;
+
+                              default:
+                                  message =
+                                      "Gemini API: HTTP " + status;
+                          }
+
+                          throw new ApiException(
+                              status,
+                              message
+                          );
+                      }
+
+                      return new JSONObject(
+                          result.toString()
+                      );
+
+                  } finally {
+
+                      connection.disconnect();
+                  }
               }
 
-              private void randomPhrase() {
+              private static int priority(String model) {
 
-                  String[] phrases={
+                  int score = 0;
 
-                      "Чем займёмся, "+owner()+"?",
+                  if (model.contains("flash")) {
+                      score += 100;
+                  }
 
-                      "Все локальные системы работают.",
+                  if (model.contains("lite")) {
+                      score += 10;
+                  }
 
-                      "Я рядом!",
+                  if (model.contains("preview")) {
+                      score -= 50;
+                  }
 
-                      "Есть интересные идеи?",
+                  if (model.contains("experimental")) {
+                      score -= 60;
+                  }
 
-                      "Готов к работе.",
+                  if (model.contains("-exp")) {
+                      score -= 60;
+                  }
 
-                      "Пора сделать что-нибудь полезное.",
+                  return score;
+              }
 
-                      "Неплохой день для новых открытий.",
+              public static String ask(
+                  String key,
+                  String name,
+                  String memory,
+                  String history,
+                  String question
+              ) throws Exception {
 
-                      "Слушаю вас, "+owner()+"."
-                  };
+                  JSONObject available =
+                      request(
+                          BASE + "models?pageSize=100",
+                          key,
+                          null
+                      );
 
-                  say(
-                      phrases[random.nextInt(phrases.length)]
+                  JSONArray models =
+                      available.optJSONArray("models");
+
+                  if (models == null) {
+                      throw new IOException(
+                          "Список моделей Gemini недоступен."
+                      );
+                  }
+
+                  ArrayList<String> candidates =
+                      new ArrayList<>();
+
+                  for (
+                      int i = 0;
+                      i < models.length();
+                      i++
+                  ) {
+
+                      JSONObject model =
+                          models.getJSONObject(i);
+
+                      String id =
+                          model.optString("name");
+
+                      JSONArray methods =
+                          model.optJSONArray(
+                              "supportedGenerationMethods"
+                          );
+
+                      if (
+                          !id.startsWith("models/gemini-")
+                          || methods == null
+                      ) {
+                          continue;
+                      }
+
+                      if (
+                          id.contains("image")
+                          || id.contains("audio")
+                          || id.contains("tts")
+                          || id.contains("embedding")
+                          || id.contains("robotics")
+                          || id.contains("computer-use")
+                          || id.contains("deep-research")
+                          || id.contains("video")
+                      ) {
+                          continue;
+                      }
+
+                      for (
+                          int j = 0;
+                          j < methods.length();
+                          j++
+                      ) {
+
+                          if (
+                              "generateContent".equals(
+                                  methods.optString(j)
+                              )
+                          ) {
+                              candidates.add(id);
+                              break;
+                          }
+                      }
+                  }
+
+                  if (candidates.isEmpty()) {
+                      throw new IOException(
+                          "Нет доступных текстовых моделей Gemini."
+                      );
+                  }
+
+                  candidates.sort(
+                      (a, b) -> Integer.compare(
+                          priority(b),
+                          priority(a)
+                      )
+                  );
+
+                  JSONObject instructions =
+                      new JSONObject();
+
+                  instructions.put(
+                      "parts",
+                      new JSONArray().put(
+                          new JSONObject().put(
+                              "text",
+                              "Ты персональный помощник "
+                              + name
+                              + ". Отвечай на русском языке. "
+                              + "Будь дружелюбным и полезным. "
+                              + "Не утверждай, что выполнил "
+                              + "действия на телефоне, "
+                              + "которые не выполнял."
+                          )
+                      )
+                  );
+
+                  String prompt =
+                      "Сохраненные заметки пользователя:\n"
+                      + memory
+                      + "\n\nИстория разговора:\n"
+                      + history
+                      + "\n\nТекущий вопрос:\n"
+                      + question;
+
+                  JSONObject content =
+                      new JSONObject();
+
+                  content.put("role", "user");
+
+                  content.put(
+                      "parts",
+                      new JSONArray().put(
+                          new JSONObject().put(
+                              "text",
+                              prompt
+                          )
+                      )
+                  );
+
+                  JSONObject body =
+                      new JSONObject();
+
+                  body.put(
+                      "systemInstruction",
+                      instructions
+                  );
+
+                  body.put(
+                      "contents",
+                      new JSONArray().put(content)
+                  );
+
+                  body.put(
+                      "generationConfig",
+                      new JSONObject()
+                          .put("temperature", 0.75)
+                          .put("maxOutputTokens", 2048)
+                  );
+
+                  Exception lastError = null;
+
+                  for (
+                      int i = 0;
+                      i < Math.min(4, candidates.size());
+                      i++
+                  ) {
+
+                      String model = candidates.get(i);
+
+                      try {
+
+                          JSONObject response =
+                              request(
+                                  BASE
+                                  + model
+                                  + ":generateContent",
+                                  key,
+                                  body
+                              );
+
+                          JSONArray answers =
+                              response.optJSONArray(
+                                  "candidates"
+                              );
+
+                          if (
+                              answers == null
+                              || answers.length() == 0
+                          ) {
+
+                              throw new IOException(
+                                  "Gemini не вернул ответ."
+                              );
+                          }
+
+                          JSONObject answer =
+                              answers.getJSONObject(0);
+
+                          JSONObject answerContent =
+                              answer.optJSONObject(
+                                  "content"
+                              );
+
+                          if (answerContent == null) {
+
+                              throw new IOException(
+                                  "Ответ модели недоступен."
+                              );
+                          }
+
+                          JSONArray parts =
+                              answerContent.getJSONArray(
+                                  "parts"
+                              );
+
+                          StringBuilder text =
+                              new StringBuilder();
+
+                          for (
+                              int j = 0;
+                              j < parts.length();
+                              j++
+                          ) {
+
+                              JSONObject part =
+                                  parts.getJSONObject(j);
+
+                              if (
+                                  !part.optBoolean(
+                                      "thought",
+                                      false
+                                  )
+                              ) {
+
+                                  text.append(
+                                      part.optString(
+                                          "text",
+                                          ""
+                                      )
+                                  );
+                              }
+                          }
+
+                          String result =
+                              text.toString().trim();
+
+                          if (!result.isEmpty()) {
+                              return result;
+                          }
+
+                          throw new IOException(
+                              "Получен пустой ответ."
+                          );
+
+                      } catch (ApiException e) {
+
+                          lastError = e;
+
+                          if (
+                              e.status != 404
+                              && e.status != 503
+                              && e.status != 429
+                          ) {
+                              throw e;
+                          }
+                      }
+                  }
+
+                  if (lastError != null) {
+                      throw lastError;
+                  }
+
+                  throw new IOException(
+                      "Нет доступной модели."
+                  );
+              }
+          }
+          EOF
+
+      - name: Create JARVIS main application
+        run: |
+          cat > jarvis/app/src/main/java/com/jarvis/ultimate/MainActivity.java <<'EOF'
+          package com.jarvis.ultimate;
+
+          import android.Manifest;
+          import android.app.*;
+          import android.content.*;
+          import android.content.pm.PackageManager;
+          import android.graphics.*;
+          import android.graphics.drawable.GradientDrawable;
+          import android.media.AudioManager;
+          import android.net.Uri;
+          import android.os.*;
+          import android.provider.Settings;
+          import android.speech.RecognizerIntent;
+          import android.speech.tts.*;
+          import android.text.InputType;
+          import android.view.*;
+          import android.widget.*;
+
+          import java.util.*;
+          import java.util.concurrent.*;
+
+          public class MainActivity extends Activity {
+
+              private SharedPreferences prefs;
+
+              private LinearLayout root;
+              private ScrollView scroll;
+
+              private TextView messages;
+              private TextView petStats;
+              private TextView status;
+
+              private EditText input;
+              private EditText apiKey;
+              private EditText characterName;
+
+              private PetView pet;
+
+              private TextToSpeech tts;
+
+              private boolean voiceReady = false;
+              private boolean busy = false;
+
+              private final ExecutorService executor =
+                  Executors.newSingleThreadExecutor();
+
+              private final Handler handler =
+                  new Handler(Looper.getMainLooper());
+
+              private final Locale russian =
+                  new Locale("ru", "RU");
+
+              private final int cyan =
+                  Color.rgb(0, 229, 255);
+
+              private final int white =
+                  Color.rgb(229, 246, 255);
+
+              private final int dark =
+                  Color.rgb(7, 17, 30);
+
+              private final int panel =
+                  Color.rgb(15, 36, 55);
+
+              private int dp(int value) {
+
+                  return Math.round(
+                      value
+                      * getResources()
+                          .getDisplayMetrics().density
                   );
               }
 
               private GradientDrawable background(
-                  int fill,int line,int radius
+                  int fill,
+                  int stroke
               ) {
 
-                  GradientDrawable d=new GradientDrawable();
+                  GradientDrawable drawable =
+                      new GradientDrawable();
 
-                  d.setColor(fill);
+                  drawable.setColor(fill);
+                  drawable.setCornerRadius(dp(14));
+                  drawable.setStroke(dp(1), stroke);
 
-                  d.setCornerRadius(dp(radius));
-
-                  d.setStroke(dp(1),line);
-
-                  return d;
+                  return drawable;
               }
 
-              private void say(String text) {
+              private TextView label(
+                  String value,
+                  int size,
+                  int color
+              ) {
 
-                  hideBubble();
+                  TextView view = new TextView(this);
 
-                  if(menu!=null||pet==null) return;
-
-                  bubble=new TextView(this);
-
-                  bubble.setText(text);
-
-                  bubble.setTextSize(13);
-
-                  bubble.setTextColor(Color.WHITE);
-
-                  bubble.setGravity(Gravity.CENTER);
-
-                  bubble.setMaxLines(4);
-
-                  bubble.setPadding(
-                      dp(10),dp(9),dp(10),dp(9)
+                  view.setText(value);
+                  view.setTextSize(size);
+                  view.setTextColor(color);
+                  view.setPadding(
+                      dp(10),
+                      dp(10),
+                      dp(10),
+                      dp(10)
                   );
 
-                  bubble.setBackground(
-                      background(
-                          Color.rgb(8,30,46),
-                          color(),13
+                  root.addView(
+                      view,
+                      new LinearLayout.LayoutParams(
+                          -1,
+                          -2
                       )
                   );
 
-                  int width=Math.min(
-                      dp(210),screenW()-dp(16)
-                  );
-
-                  WindowManager.LayoutParams p=params(
-                      width,
-                      WindowManager.LayoutParams.WRAP_CONTENT
-                  );
-
-                  p.flags|=
-                      WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-
-                  p.x=clamp(
-                      petParams.x+petParams.width/2-width/2,
-                      dp(4),screenW()-width-dp(4)
-                  );
-
-                  p.y=petParams.y>dp(95)
-                      ?petParams.y-dp(76)
-                      :petParams.y+petParams.height;
-
-                  try {
-
-                      wm.addView(bubble,p);
-
-                      final TextView current=bubble;
-
-                      handler.postDelayed(()->{
-
-                          if(bubble==current) hideBubble();
-
-                      },4500);
-
-                  } catch(Exception e) {
-                      bubble=null;
-                  }
+                  return view;
               }
 
-              private void hideBubble() {
-
-                  if(bubble!=null) {
-
-                      try {
-                          wm.removeView(bubble);
-                      } catch(Exception ignored) {}
-
-                      bubble=null;
-                  }
-              }
-
-              private void removePet() {
-
-                  if(pet!=null) {
-
-                      try {
-                          wm.removeView(pet);
-                      } catch(Exception ignored) {}
-
-                      pet=null;
-                  }
-              }
-
-              private void hideMenu() {
-
-                  if(menu!=null) {
-
-                      try {
-                          wm.removeView(menu);
-                      } catch(Exception ignored) {}
-
-                      menu=null;
-                  }
-              }
-
-              private TextView menuButton(
-                  String label,Runnable action
+              private Button button(
+                  String value,
+                  Runnable action
               ) {
 
-                  TextView b=new TextView(this);
+                  Button view = new Button(this);
 
-                  b.setText(label);
+                  view.setText(value);
+                  view.setAllCaps(false);
+                  view.setTextColor(white);
+                  view.setTextSize(15);
+                  view.setMinHeight(dp(48));
 
-                  b.setTextSize(13);
-
-                  b.setTextColor(color());
-
-                  b.setGravity(Gravity.CENTER);
-
-                  b.setTypeface(Typeface.DEFAULT_BOLD);
-
-                  b.setMinHeight(dp(44));
-
-                  b.setPadding(
-                      dp(5),dp(7),dp(5),dp(7)
-                  );
-
-                  b.setBackground(
+                  view.setBackground(
                       background(
-                          Color.rgb(12,44,65),
-                          Color.rgb(38,91,113),
-                          10
+                          panel,
+                          Color.rgb(30, 92, 120)
                       )
                   );
 
-                  b.setOnClickListener(v->{
-
-                      hideMenu();
-
-                      try {
-
-                          action.run();
-
-                      } catch(Exception e) {
-
-                          say("Действие недоступно.");
-                      }
-                  });
-
-                  return b;
-              }
-
-              private void pair(
-                  String a,Runnable first,
-                  String b,Runnable second
-              ) {
-
-                  LinearLayout r=new LinearLayout(this);
-
-                  r.setOrientation(
-                      LinearLayout.HORIZONTAL
+                  view.setOnClickListener(
+                      v -> action.run()
                   );
 
-                  LinearLayout.LayoutParams left =
+                  LinearLayout.LayoutParams layout =
                       new LinearLayout.LayoutParams(
-                          0,-2,1
+                          -1,
+                          -2
                       );
 
-                  left.setMargins(
-                      dp(3),dp(3),dp(3),dp(3)
+                  layout.setMargins(
+                      dp(4),
+                      dp(4),
+                      dp(4),
+                      dp(4)
                   );
 
-                  LinearLayout.LayoutParams right =
+                  root.addView(view, layout);
+
+                  return view;
+              }
+
+              private EditText field(String hint) {
+
+                  EditText view = new EditText(this);
+
+                  view.setHint(hint);
+                  view.setHintTextColor(
+                      Color.rgb(125, 156, 180)
+                  );
+
+                  view.setTextColor(white);
+                  view.setTextSize(16);
+
+                  view.setPadding(
+                      dp(14),
+                      dp(14),
+                      dp(14),
+                      dp(14)
+                  );
+
+                  view.setBackground(
+                      background(
+                          panel,
+                          Color.rgb(30, 92, 120)
+                      )
+                  );
+
+                  root.addView(
+                      view,
                       new LinearLayout.LayoutParams(
-                          0,-2,1
-                      );
-
-                  right.setMargins(
-                      dp(3),dp(3),dp(3),dp(3)
+                          -1,
+                          -2
+                      )
                   );
 
-                  r.addView(
-                      menuButton(a,first),left
-                  );
-
-                  r.addView(
-                      menuButton(b,second),right
-                  );
-
-                  menu.addView(r);
+                  return view;
               }
 
-              private void openJarvis(String command) {
+              private void section(String title) {
 
-                  Intent i=new Intent(
-                      this,MainActivity.class
+                  TextView view =
+                      label(title, 19, cyan);
+
+                  view.setTypeface(
+                      Typeface.DEFAULT_BOLD
                   );
 
-                  i.putExtra("buddy_action",command);
-
-                  i.addFlags(
-                      Intent.FLAG_ACTIVITY_NEW_TASK |
-                      Intent.FLAG_ACTIVITY_CLEAR_TOP |
-                      Intent.FLAG_ACTIVITY_SINGLE_TOP
+                  view.setPadding(
+                      dp(6),
+                      dp(24),
+                      dp(6),
+                      dp(12)
                   );
-
-                  try {
-                      startActivity(i);
-                  } catch(Exception e) {
-                      say("Откройте Джарвиса через уведомление.");
-                  }
               }
 
-              private void showMenu() {
+              private String getName() {
 
-                  hideBubble();
-                  hideMenu();
+                  return prefs.getString(
+                      "name",
+                      "Джарвис"
+                  );
+              }
 
-                  menu=new LinearLayout(this);
+              private void toast(String text) {
 
-                  menu.setOrientation(
+                  Toast.makeText(
+                      this,
+                      text,
+                      Toast.LENGTH_SHORT
+                  ).show();
+              }
+
+              @Override
+              protected void onCreate(Bundle state) {
+
+                  super.onCreate(state);
+
+                  prefs = getSharedPreferences(
+                      "jarvis",
+                      MODE_PRIVATE
+                  );
+
+                  scroll = new ScrollView(this);
+
+                  scroll.setBackgroundColor(dark);
+                  scroll.setFillViewport(true);
+
+                  root = new LinearLayout(this);
+
+                  root.setOrientation(
                       LinearLayout.VERTICAL
                   );
 
-                  menu.setPadding(
-                      dp(8),dp(9),dp(8),dp(9)
+                  root.setPadding(
+                      dp(16),
+                      dp(24),
+                      dp(16),
+                      dp(36)
                   );
 
-                  menu.setBackground(
-                      background(
-                          Color.rgb(6,23,37),
-                          color(),17
-                      )
+                  scroll.addView(root);
+
+                  setContentView(scroll);
+
+                  scroll.setOnApplyWindowInsetsListener(
+                      (v, insets) -> {
+
+                          root.setPadding(
+                              dp(16),
+                              dp(16)
+                              + insets
+                                  .getSystemWindowInsetTop(),
+                              dp(16),
+                              dp(24)
+                              + insets
+                                  .getSystemWindowInsetBottom()
+                          );
+
+                          return insets;
+                      }
                   );
 
-                  TextView heading=new TextView(this);
+                  TextView heading =
+                      label(
+                          "J.A.R.V.I.S.",
+                          31,
+                          cyan
+                      );
 
-                  int xp=prefs.getInt("buddyXP",0);
-
-                  heading.setText(
-                      petName()+"   •   УР. "+(1+xp/100)+
-                      "   •   "+PhoneTools.battery(this)+"%"
-                  );
-
-                  heading.setTextColor(Color.WHITE);
                   heading.setGravity(Gravity.CENTER);
-                  heading.setTextSize(14);
 
-                  heading.setPadding(
-                      0,dp(5),0,dp(9)
+                  heading.setTypeface(
+                      Typeface.DEFAULT_BOLD
                   );
 
-                  menu.addView(heading);
+                  TextView version =
+                      label(
+                          "VERSION 10.0  •  AI ASSISTANT",
+                          12,
+                          white
+                      );
 
-                  pair(
-                      "Говорить",
-                      ()->openJarvis("listen"),
-                      "Чат",
-                      ()->openJarvis("chat")
+                  version.setGravity(Gravity.CENTER);
+
+                  pet = new PetView(this);
+
+                  pet.changeColor(
+                      prefs.getInt(
+                          "petColor",
+                          cyan
+                      )
                   );
 
-                  pair(
-                      "Музыка",
-                      ()->PhoneTools.media(
-                          this,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                  root.addView(
+                      pet,
+                      new LinearLayout.LayoutParams(
+                          -1,
+                          dp(185)
+                      )
+                  );
+
+                  pet.setOnClickListener(
+                      v -> interact(0, 8, 0)
+                  );
+
+                  status = label(
+                      "● Система готова",
+                      15,
+                      cyan
+                  );
+
+                  status.setGravity(Gravity.CENTER);
+
+                  petStats = label("", 16, white);
+
+                  petStats.setGravity(Gravity.CENTER);
+
+                  refreshStats();
+
+                  button(
+                      "🍎 Покормить",
+                      () -> interact(20, 3, 0)
+                  );
+
+                  button(
+                      "🎮 Поиграть",
+                      () -> interact(-5, 20, -8)
+                  );
+
+                  button(
+                      "🌙 Отдохнуть",
+                      () -> interact(-3, 5, 25)
+                  );
+
+                  section("Виртуальный питомец");
+
+                  button(
+                      "🐾 Показать поверх приложений",
+                      this::startPet
+                  );
+
+                  button(
+                      "Скрыть питомца",
+                      () -> {
+
+                          stopService(
+                              new Intent(
+                                  this,
+                                  PetService.class
+                              )
+                          );
+
+                          toast("Питомец скрыт");
+                      }
+                  );
+
+                  section("Искусственный интеллект");
+
+                  messages = label(
+                      prefs.getString(
+                          "history",
+                          "Джарвис: Здравствуйте! "
+                          + "Чем могу помочь?"
                       ),
-                      "Следующий",
-                      ()->PhoneTools.media(
-                          this,KeyEvent.KEYCODE_MEDIA_NEXT
+                      15,
+                      white
+                  );
+
+                  messages.setBackground(
+                      background(
+                          panel,
+                          Color.rgb(30, 92, 120)
                       )
                   );
 
-                  pair(
-                      "Громче",
-                      ()->PhoneTools.volume(this,true),
-                      "Тише",
-                      ()->PhoneTools.volume(this,false)
+                  messages.setTextIsSelectable(true);
+
+                  input = field(
+                      "Введите сообщение..."
                   );
 
-                  pair(
-                      "Фонарик",
-                      ()->openJarvis("flash"),
-                      "Камера",
-                      ()->PhoneTools.launch(
-                          this,PhoneTools.tool("camera")
+                  input.setMaxLines(5);
+
+                  button(
+                      "➤ Отправить",
+                      () -> {
+
+                          String text =
+                              input.getText()
+                                  .toString()
+                                  .trim();
+
+                          if (
+                              !text.isEmpty()
+                              && !busy
+                          ) {
+
+                              input.setText("");
+                              process(text);
+                          }
+                      }
+                  );
+
+                  button(
+                      "🎙 Голосовая команда",
+                      this::listen
+                  );
+
+                  button(
+                      "🔇 Остановить озвучивание",
+                      () -> {
+                          if (tts != null) {
+                              tts.stop();
+                          }
+                      }
+                  );
+
+                  button(
+                      "Очистить историю чата",
+                      () -> {
+
+                          prefs.edit()
+                              .remove("history")
+                              .apply();
+
+                          messages.setText("");
+
+                          toast("История очищена");
+                      }
+                  );
+
+                  section("Управление музыкой");
+
+                  button(
+                      "▶ Воспроизвести",
+                      () -> media(
+                          KeyEvent.KEYCODE_MEDIA_PLAY
                       )
                   );
 
-                  pair(
-                      "Extera",
-                      ()->openJarvis("extera"),
-                      "Телефон",
-                      ()->openJarvis("tools")
+                  button(
+                      "⏸ Пауза",
+                      () -> media(
+                          KeyEvent.KEYCODE_MEDIA_PAUSE
+                      )
                   );
 
-                  pair(
-                      "Питомец",
-                      ()->openJarvis("pet"),
-                      "Скрыть",
-                      this::stopSelf
+                  button(
+                      "⏭ Следующий трек",
+                      () -> media(
+                          KeyEvent.KEYCODE_MEDIA_NEXT
+                      )
                   );
 
-                  int width=Math.min(
-                      dp(260),screenW()-dp(20)
+                  button(
+                      "⏮ Предыдущий трек",
+                      () -> media(
+                          KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                      )
                   );
 
-                  menuParams=params(
-                      width,
-                      WindowManager.LayoutParams.WRAP_CONTENT
+                  section("Управление телефоном");
+
+                  button(
+                      "⚙ Настройки телефона",
+                      () -> launch(
+                          new Intent(
+                              Settings.ACTION_SETTINGS
+                          )
+                      )
                   );
 
-                  menuParams.x=clamp(
-                      petParams.x+
-                      petParams.width/2-width/2,
-                      dp(5),
-                      screenW()-width-dp(5)
+                  button(
+                      "📶 Настройки Wi-Fi",
+                      () -> launch(
+                          new Intent(
+                              Settings.ACTION_WIFI_SETTINGS
+                          )
+                      )
                   );
 
-                  int height=dp(355);
-
-                  menuParams.y=clamp(
-                      petParams.y+petParams.height,
-                      dp(5),
-                      screenH()-height-dp(40)
+                  button(
+                      "Bluetooth",
+                      () -> launch(
+                          new Intent(
+                              Settings.ACTION_BLUETOOTH_SETTINGS
+                          )
+                      )
                   );
 
-                  if(petParams.y>screenH()/2) {
+                  button(
+                      "▶ Открыть YouTube",
+                      () -> openApp(
+                          "com.google.android.youtube"
+                      )
+                  );
 
-                      menuParams.y=clamp(
-                          petParams.y-height,
-                          dp(5),
-                          screenH()-height-dp(40)
+                  button(
+                      "🌐 Открыть браузер",
+                      () -> launch(
+                          new Intent(
+                              Intent.ACTION_VIEW,
+                              Uri.parse(
+                                  "https://www.google.com"
+                              )
+                          )
+                      )
+                  );
+
+                  section("exteraGram");
+
+                  button(
+                      "✈ Открыть exteraGram",
+                      () -> openApp(
+                          "com.exteragram.messenger"
+                      )
+                  );
+
+                  button(
+                      "Поделиться текстом из поля ввода",
+                      this::shareText
+                  );
+
+                  section("Долговременная память");
+
+                  label(
+                      "Скажите или напишите: "
+                      + "«Запомни, меня зовут Алексей».",
+                      14,
+                      white
+                  );
+
+                  button(
+                      "Посмотреть память",
+                      this::showMemory
+                  );
+
+                  button(
+                      "Удалить сохранённые заметки",
+                      () -> {
+
+                          prefs.edit()
+                              .remove("memory")
+                              .apply();
+
+                          toast("Заметки удалены");
+                      }
+                  );
+
+                  section("Настройки персонажа");
+
+                  characterName =
+                      field("Имя помощника");
+
+                  characterName.setText(getName());
+
+                  button(
+                      "Сохранить имя",
+                      () -> {
+
+                          String name =
+                              characterName.getText()
+                                  .toString()
+                                  .trim();
+
+                          if (!name.isEmpty()) {
+
+                              prefs.edit()
+                                  .putString("name", name)
+                                  .apply();
+
+                              refreshStats();
+
+                              toast("Имя сохранено");
+                          }
+                      }
+                  );
+
+                  button(
+                      "🔵 Голубой",
+                      () -> setPetColor(
+                          Color.rgb(0, 229, 255)
+                      )
+                  );
+
+                  button(
+                      "🟣 Фиолетовый",
+                      () -> setPetColor(
+                          Color.rgb(186, 104, 255)
+                      )
+                  );
+
+                  button(
+                      "🟢 Зелёный",
+                      () -> setPetColor(
+                          Color.rgb(0, 255, 150)
+                      )
+                  );
+
+                  button(
+                      "🔴 Красный",
+                      () -> setPetColor(
+                          Color.rgb(255, 70, 90)
+                      )
+                  );
+
+                  label(
+                      "Размер плавающего питомца",
+                      15,
+                      white
+                  );
+
+                  SeekBar size = new SeekBar(this);
+
+                  size.setMax(160);
+
+                  size.setProgress(
+                      prefs.getInt("petSize", 120) - 70
+                  );
+
+                  root.addView(size);
+
+                  size.setOnSeekBarChangeListener(
+                      new SeekBar.OnSeekBarChangeListener() {
+
+                          @Override
+                          public void onProgressChanged(
+                              SeekBar bar,
+                              int progress,
+                              boolean user
+                          ) {
+
+                              if (user) {
+
+                                  prefs.edit()
+                                      .putInt(
+                                          "petSize",
+                                          progress + 70
+                                      )
+                                      .apply();
+                              }
+                          }
+
+                          @Override
+                          public void onStartTrackingTouch(
+                              SeekBar bar
+                          ) {}
+
+                          @Override
+                          public void onStopTrackingTouch(
+                              SeekBar bar
+                          ) {
+
+                              toast(
+                                  "Перезапустите питомца"
+                              );
+                          }
+                      }
+                  );
+
+                  section("Настройки голоса");
+
+                  CheckBox speech =
+                      new CheckBox(this);
+
+                  speech.setText(
+                      "Озвучивать ответы"
+                  );
+
+                  speech.setTextColor(white);
+
+                  speech.setChecked(
+                      prefs.getBoolean("speech", true)
+                  );
+
+                  speech.setOnCheckedChangeListener(
+                      (v, checked) -> {
+
+                          prefs.edit()
+                              .putBoolean(
+                                  "speech",
+                                  checked
+                              )
+                              .apply();
+
+                          if (
+                              !checked
+                              && tts != null
+                          ) {
+                              tts.stop();
+                          }
+                      }
+                  );
+
+                  root.addView(speech);
+
+                  button(
+                      "🔊 Проверить голос",
+                      () -> speak(
+                          "Здравствуйте! Я "
+                          + getName()
+                          + ". Все основные системы готовы."
+                      )
+                  );
+
+                  button(
+                      "Системные настройки голоса",
+                      () -> launch(
+                          new Intent(
+                              "com.android.settings.TTS_SETTINGS"
+                          )
+                      )
+                  );
+
+                  section("Подключение Gemini");
+
+                  label(
+                      "Введите собственный Google Gemini API key. "
+                      + "Ключ используется только в текущем "
+                      + "сеансе и не записывается в файл.",
+                      14,
+                      white
+                  );
+
+                  apiKey = field("Gemini API Key");
+
+                  apiKey.setInputType(
+                      InputType.TYPE_CLASS_TEXT
+                      | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                  );
+
+                  apiKey.setSingleLine(true);
+                  apiKey.setSaveEnabled(false);
+
+                  button(
+                      "Получить Gemini API Key",
+                      () -> launch(
+                          new Intent(
+                              Intent.ACTION_VIEW,
+                              Uri.parse(
+                                  "https://aistudio.google.com/apikey"
+                              )
+                          )
+                      )
+                  );
+
+                  button(
+                      "Проверить подключение Gemini",
+                      () -> {
+
+                          if (!busy) {
+                              process(
+                                  "Ответь коротко: "
+                                  + "Подключение успешно."
+                              );
+                          }
+                      }
+                  );
+
+                  section("Конфиденциальность");
+
+                  label(
+                      "История и заметки хранятся на устройстве. "
+                      + "При запросах к Gemini история, "
+                      + "сохранённые заметки и вопрос "
+                      + "передаются Google. "
+                      + "Распознавание речи и сетевые голоса "
+                      + "могут использовать интернет. "
+                      + "Не сохраняйте в памяти пароли "
+                      + "и банковские данные.",
+                      13,
+                      white
+                  );
+
+                  label(
+                      "J.A.R.V.I.S. 10.0 • Android",
+                      13,
+                      cyan
+                  ).setGravity(Gravity.CENTER);
+
+                  initVoice();
+
+                  handler.postDelayed(
+                      statsUpdater,
+                      60000
+                  );
+              }
+
+              private final Runnable statsUpdater =
+                  new Runnable() {
+
+                      @Override
+                      public void run() {
+
+                          refreshStats();
+
+                          handler.postDelayed(
+                              this,
+                              60000
+                          );
+                      }
+                  };
+
+              private int clamp(int value) {
+
+                  return Math.max(
+                      0,
+                      Math.min(100, value)
+                  );
+              }
+
+              private void refreshStats() {
+
+                  long now =
+                      System.currentTimeMillis();
+
+                  long last =
+                      prefs.getLong("lastUpdate", now);
+
+                  long periods =
+                      Math.max(
+                          0L,
+                          (now - last) / 1800000L
+                      );
+
+                  int steps =
+                      (int)Math.min(100, periods);
+
+                  int food =
+                      clamp(
+                          prefs.getInt("food", 90)
+                          - steps * 3
+                      );
+
+                  int happy =
+                      clamp(
+                          prefs.getInt("happy", 90)
+                          - steps * 2
+                      );
+
+                  int energy =
+                      clamp(
+                          prefs.getInt("energy", 100)
+                          - steps
+                      );
+
+                  if (
+                      steps > 0
+                      || !prefs.contains("lastUpdate")
+                  ) {
+
+                      prefs.edit()
+                          .putInt("food", food)
+                          .putInt("happy", happy)
+                          .putInt("energy", energy)
+                          .putLong(
+                              "lastUpdate",
+                              now
+                          )
+                          .apply();
+                  }
+
+                  String mood;
+
+                  if (food < 25) {
+                      mood = "Хочет кушать";
+                  } else if (energy < 25) {
+                      mood = "Хочет спать";
+                  } else if (happy < 35) {
+                      mood = "Скучает";
+                  } else {
+                      mood = "Счастлив";
+                  }
+
+                  petStats.setText(
+                      getName()
+                      + " • " + mood
+                      + "\n\n🍎 Сытость: " + food + "%"
+                      + "\n❤️ Настроение: " + happy + "%"
+                      + "\n⚡ Энергия: " + energy + "%"
+                  );
+              }
+
+              private void interact(
+                  int food,
+                  int happy,
+                  int energy
+              ) {
+
+                  refreshStats();
+
+                  prefs.edit()
+                      .putInt(
+                          "food",
+                          clamp(
+                              prefs.getInt("food", 90)
+                              + food
+                          )
+                      )
+                      .putInt(
+                          "happy",
+                          clamp(
+                              prefs.getInt("happy", 90)
+                              + happy
+                          )
+                      )
+                      .putInt(
+                          "energy",
+                          clamp(
+                              prefs.getInt("energy", 100)
+                              + energy
+                          )
+                      )
+                      .apply();
+
+                  refreshStats();
+
+                  pet.animate()
+                      .scaleX(1.10f)
+                      .scaleY(1.10f)
+                      .setDuration(120)
+                      .withEndAction(
+                          () -> pet.animate()
+                              .scaleX(1f)
+                              .scaleY(1f)
+                              .setDuration(150)
+                              .start()
+                      )
+                      .start();
+              }
+
+              private void setPetColor(int color) {
+
+                  prefs.edit()
+                      .putInt("petColor", color)
+                      .apply();
+
+                  pet.changeColor(color);
+
+                  toast(
+                      "Цвет сохранён. Перезапустите "
+                      + "плавающего питомца."
+                  );
+              }
+
+              private void startPet() {
+
+                  if (!Settings.canDrawOverlays(this)) {
+
+                      Intent intent = new Intent(
+                          Settings
+                              .ACTION_MANAGE_OVERLAY_PERMISSION,
+                          Uri.parse(
+                              "package:"
+                              + getPackageName()
+                          )
+                      );
+
+                      launch(intent);
+
+                      toast(
+                          "Разрешите показ поверх приложений, "
+                          + "затем нажмите кнопку повторно"
+                      );
+
+                      return;
+                  }
+
+                  if (
+                      Build.VERSION.SDK_INT >= 33
+                      && checkSelfPermission(
+                          Manifest.permission.POST_NOTIFICATIONS
+                      )
+                      != PackageManager.PERMISSION_GRANTED
+                  ) {
+
+                      requestPermissions(
+                          new String[]{
+                              Manifest.permission
+                                  .POST_NOTIFICATIONS
+                          },
+                          200
                       );
                   }
 
                   try {
 
-                      wm.addView(menu,menuParams);
+                      Intent service =
+                          new Intent(
+                              this,
+                              PetService.class
+                          );
 
-                      LinearLayout current=menu;
+                      startForegroundService(service);
 
-                      handler.postDelayed(()->{
+                      toast("Питомец запущен");
 
-                          if(menu==current) hideMenu();
+                  } catch (RuntimeException e) {
 
-                      },15000);
-
-                  } catch(Exception e) {
-                      menu=null;
+                      toast(
+                          "Не удалось запустить питомца"
+                      );
                   }
               }
 
-              private final Runnable check=new Runnable() {
+              private void initVoice() {
 
-                  @Override
-                  public void run() {
+                  tts = new TextToSpeech(
+                      this,
+                      result -> {
 
-                      if(!Settings.canDrawOverlays(
-                          BuddyService.this
-                      )) {
+                          if (
+                              result
+                              != TextToSpeech.SUCCESS
+                          ) {
 
-                          stopSelf();
+                              toast(
+                                  "Речевой движок недоступен"
+                              );
+
+                              return;
+                          }
+
+                          int language =
+                              tts.setLanguage(russian);
+
+                          if (
+                              language
+                              == TextToSpeech.LANG_MISSING_DATA
+                              || language
+                              == TextToSpeech.LANG_NOT_SUPPORTED
+                          ) {
+
+                              toast(
+                                  "Установите русский голос TTS"
+                              );
+
+                              return;
+                          }
+
+                          Set<Voice> voices =
+                              tts.getVoices();
+
+                          Voice best = null;
+
+                          if (voices != null) {
+
+                              for (Voice voice : voices) {
+
+                                  if (
+                                      !"ru".equals(
+                                          voice.getLocale()
+                                              .getLanguage()
+                                      )
+                                  ) {
+                                      continue;
+                                  }
+
+                                  if (
+                                      best == null
+                                      || voice.getQuality()
+                                      > best.getQuality()
+                                      || (
+                                          voice.getQuality()
+                                          == best.getQuality()
+                                          && voice
+                                              .isNetworkConnectionRequired()
+                                          && !best
+                                              .isNetworkConnectionRequired()
+                                      )
+                                  ) {
+                                      best = voice;
+                                  }
+                              }
+                          }
+
+                          if (best != null) {
+                              tts.setVoice(best);
+                          }
+
+                          tts.setSpeechRate(0.98f);
+                          tts.setPitch(0.95f);
+
+                          voiceReady = true;
+                      }
+                  );
+              }
+
+              private void speak(String text) {
+
+                  if (
+                      !voiceReady
+                      || tts == null
+                      || !prefs.getBoolean(
+                          "speech",
+                          true
+                      )
+                  ) {
+                      return;
+                  }
+
+                  String cleaned =
+                      text.replace("*", "")
+                          .replace("#", "")
+                          .replace("`", "");
+
+                  int limit =
+                      TextToSpeech
+                          .getMaxSpeechInputLength()
+                      - 10;
+
+                  for (
+                      int i = 0;
+                      i < cleaned.length();
+                      i += limit
+                  ) {
+
+                      String part =
+                          cleaned.substring(
+                              i,
+                              Math.min(
+                                  cleaned.length(),
+                                  i + limit
+                              )
+                          );
+
+                      tts.speak(
+                          part,
+                          i == 0
+                          ? TextToSpeech.QUEUE_FLUSH
+                          : TextToSpeech.QUEUE_ADD,
+                          null,
+                          "jarvis_" + i
+                      );
+                  }
+              }
+
+              private void listen() {
+
+                  if (busy) {
+                      toast("Дождитесь ответа");
+                      return;
+                  }
+
+                  if (
+                      checkSelfPermission(
+                          Manifest.permission.RECORD_AUDIO
+                      )
+                      != PackageManager.PERMISSION_GRANTED
+                  ) {
+
+                      requestPermissions(
+                          new String[]{
+                              Manifest.permission.RECORD_AUDIO
+                          },
+                          100
+                      );
+
+                      return;
+                  }
+
+                  if (tts != null) {
+                      tts.stop();
+                  }
+
+                  Intent intent =
+                      new Intent(
+                          RecognizerIntent
+                              .ACTION_RECOGNIZE_SPEECH
+                      );
+
+                  intent.putExtra(
+                      RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                      RecognizerIntent
+                          .LANGUAGE_MODEL_FREE_FORM
+                  );
+
+                  intent.putExtra(
+                      RecognizerIntent.EXTRA_LANGUAGE,
+                      "ru-RU"
+                  );
+
+                  intent.putExtra(
+                      RecognizerIntent.EXTRA_PROMPT,
+                      "Джарвис слушает..."
+                  );
+
+                  try {
+
+                      startActivityForResult(
+                          intent,
+                          101
+                      );
+
+                  } catch (
+                      ActivityNotFoundException e
+                  ) {
+
+                      toast(
+                          "Установите сервис "
+                          + "распознавания речи"
+                      );
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(
+                  int code,
+                  String[] permissions,
+                  int[] results
+              ) {
+
+                  super.onRequestPermissionsResult(
+                      code,
+                      permissions,
+                      results
+                  );
+
+                  if (
+                      code == 100
+                      && results.length > 0
+                      && results[0]
+                      == PackageManager.PERMISSION_GRANTED
+                  ) {
+                      listen();
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(
+                  int request,
+                  int result,
+                  Intent data
+              ) {
+
+                  super.onActivityResult(
+                      request,
+                      result,
+                      data
+                  );
+
+                  if (
+                      request == 101
+                      && result == RESULT_OK
+                      && data != null
+                  ) {
+
+                      ArrayList<String> words =
+                          data.getStringArrayListExtra(
+                              RecognizerIntent.EXTRA_RESULTS
+                          );
+
+                      if (
+                          words != null
+                          && !words.isEmpty()
+                      ) {
+
+                          process(words.get(0));
+                      }
+                  }
+              }
+
+              private void appendMessage(String text) {
+
+                  String history =
+                      prefs.getString("history", "");
+
+                  history =
+                      history + "\n\n" + text;
+
+                  if (history.length() > 16000) {
+
+                      history =
+                          history.substring(
+                              history.length() - 16000
+                          );
+                  }
+
+                  history = history.trim();
+
+                  prefs.edit()
+                      .putString("history", history)
+                      .apply();
+
+                  messages.setText(history);
+              }
+
+              private void reply(String text) {
+
+                  appendMessage(
+                      getName() + ": " + text
+                  );
+
+                  status.setText(
+                      "● Система готова"
+                  );
+
+                  speak(text);
+              }
+
+              private void process(String text) {
+
+                  if (
+                      busy
+                      || text == null
+                      || text.trim().isEmpty()
+                  ) {
+                      return;
+                  }
+
+                  String question = text.trim();
+
+                  String history =
+                      prefs.getString("history", "");
+
+                  appendMessage(
+                      "Вы: " + question
+                  );
+
+                  String command =
+                      question.toLowerCase(russian)
+                          .replaceFirst(
+                              "^джарвис[, ]*",
+                              ""
+                          )
+                          .replaceAll(
+                              "[.!?]+$",
+                              ""
+                          )
+                          .trim();
+
+                  if (
+                      command.startsWith("запомни ")
+                      || command.startsWith("запомни,")
+                  ) {
+
+                      String note =
+                          question.replaceFirst(
+                              "(?iu)^(?:джарвис[, ]*)?"
+                              + "запомни[, ]*",
+                              ""
+                          ).trim();
+
+                      if (note.isEmpty()) {
+
+                          reply(
+                              "Что именно мне запомнить?"
+                          );
+
                           return;
                       }
 
-                      int battery=PhoneTools.battery(
-                          BuddyService.this
+                      String memory =
+                          prefs.getString(
+                              "memory",
+                              ""
+                          );
+
+                      memory =
+                          memory + "\n• " + note;
+
+                      if (memory.length() > 12000) {
+
+                          memory =
+                              memory.substring(
+                                  memory.length() - 12000
+                              );
+                      }
+
+                      prefs.edit()
+                          .putString(
+                              "memory",
+                              memory
+                          )
+                          .apply();
+
+                      reply("Я запомнил.");
+
+                      return;
+                  }
+
+                  switch (command) {
+
+                      case "что ты помнишь":
+                      case "покажи память":
+
+                          String memory =
+                              prefs.getString(
+                                  "memory",
+                                  ""
+                              );
+
+                          reply(
+                              memory.isEmpty()
+                              ? "Память пока пуста."
+                              : memory
+                          );
+
+                          return;
+
+                      case "который час":
+                      case "сколько времени":
+
+                          reply(
+                              new java.text.SimpleDateFormat(
+                                  "HH:mm",
+                                  russian
+                              ).format(new Date())
+                          );
+
+                          return;
+
+                      case "покорми питомца":
+                      case "покормить":
+
+                          interact(25, 3, 0);
+                          reply("Спасибо за угощение!");
+                          return;
+
+                      case "давай поиграем":
+
+                          interact(-5, 20, -8);
+                          reply("С удовольствием!");
+                          return;
+
+                      case "отдохни":
+
+                          interact(-3, 5, 25);
+                          reply("Немного отдохну.");
+                          return;
+
+                      case "включи музыку":
+                      case "продолжи музыку":
+
+                          media(
+                              KeyEvent.KEYCODE_MEDIA_PLAY
+                          );
+
+                          reply(
+                              "Команда воспроизведения отправлена."
+                          );
+
+                          return;
+
+                      case "останови музыку":
+                      case "пауза":
+
+                          media(
+                              KeyEvent.KEYCODE_MEDIA_PAUSE
+                          );
+
+                          reply(
+                              "Команда паузы отправлена."
+                          );
+
+                          return;
+
+                      case "следующий трек":
+                      case "следующая песня":
+
+                          media(
+                              KeyEvent.KEYCODE_MEDIA_NEXT
+                          );
+
+                          return;
+
+                      case "предыдущий трек":
+                      case "предыдущая песня":
+
+                          media(
+                              KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                          );
+
+                          return;
+
+                      case "сделай громче":
+                      case "громче":
+
+                          volume(
+                              AudioManager.ADJUST_RAISE
+                          );
+
+                          return;
+
+                      case "сделай тише":
+                      case "тише":
+
+                          volume(
+                              AudioManager.ADJUST_LOWER
+                          );
+
+                          return;
+
+                      case "открой настройки":
+
+                          launch(
+                              new Intent(
+                                  Settings.ACTION_SETTINGS
+                              )
+                          );
+
+                          return;
+
+                      case "открой вай фай":
+                      case "открой wi-fi":
+
+                          launch(
+                              new Intent(
+                                  Settings
+                                      .ACTION_WIFI_SETTINGS
+                              )
+                          );
+
+                          return;
+
+                      case "открой блютуз":
+
+                          launch(
+                              new Intent(
+                                  Settings
+                                      .ACTION_BLUETOOTH_SETTINGS
+                              )
+                          );
+
+                          return;
+
+                      case "открой ютуб":
+                      case "открой youtube":
+
+                          openApp(
+                              "com.google.android.youtube"
+                          );
+
+                          return;
+
+                      case "открой телеграм":
+
+                          openApp(
+                              "org.telegram.messenger"
+                          );
+
+                          return;
+
+                      case "открой exteragram":
+                      case "открой экстераграм":
+                      case "открой экстеру":
+
+                          openApp(
+                              "com.exteragram.messenger"
+                          );
+
+                          return;
+
+                      case "открой браузер":
+
+                          launch(
+                              new Intent(
+                                  Intent.ACTION_VIEW,
+                                  Uri.parse(
+                                      "https://www.google.com"
+                                  )
+                              )
+                          );
+
+                          return;
+
+                      case "покажи питомца":
+
+                          startPet();
+                          return;
+
+                      case "скрой питомца":
+
+                          stopService(
+                              new Intent(
+                                  this,
+                                  PetService.class
+                              )
+                          );
+
+                          reply("Питомец скрыт.");
+
+                          return;
+
+                      case "привет":
+                      case "здравствуй":
+
+                          reply(
+                              "Здравствуйте! Я "
+                              + getName()
+                              + ". Чем могу помочь?"
+                          );
+
+                          return;
+                  }
+
+                  String key =
+                      apiKey.getText()
+                          .toString()
+                          .trim();
+
+                  if (key.isEmpty()) {
+
+                      reply(
+                          "Для ответа искусственного "
+                          + "интеллекта введите Gemini API Key "
+                          + "в настройках приложения. "
+                          + "Локальные команды доступны "
+                          + "без ключа."
                       );
 
-                      if(pet!=null) {
-
-                          pet.setMood(
-                              battery>=0&&battery<=15
-                                  ?2:0
-                          );
-                      }
-
-                      long now=SystemClock.elapsedRealtime();
-
-                      if(battery>=0&&battery<=15&&
-                         (lastBatteryWarning==0||
-                          now-lastBatteryWarning>900000)) {
-
-                          say(
-                              owner()+", заряд всего "+
-                              battery()+"%. Пора найти зарядку."
-                          );
-
-                          lastBatteryWarning=now;
-                      }
-
-                      handler.postDelayed(this,30000);
+                      return;
                   }
-              };
+
+                  busy = true;
+
+                  status.setText(
+                      "● Gemini обрабатывает запрос..."
+                  );
+
+                  String memory =
+                      prefs.getString("memory", "");
+
+                  String name = getName();
+
+                  String recentHistory =
+                      history.length() > 8000
+                      ? history.substring(
+                          history.length() - 8000
+                      )
+                      : history;
+
+                  executor.execute(
+                      () -> {
+
+                          try {
+
+                              String answer =
+                                  GeminiEngine.ask(
+                                      key,
+                                      name,
+                                      memory,
+                                      recentHistory,
+                                      question
+                                  );
+
+                              runOnUiThread(
+                                  () -> {
+
+                                      if (
+                                          isFinishing()
+                                          || isDestroyed()
+                                      ) {
+                                          return;
+                                      }
+
+                                      busy = false;
+                                      reply(answer);
+                                  }
+                              );
+
+                          } catch (Exception e) {
+
+                              String error =
+                                  e.getMessage() == null
+                                  ? "Ошибка подключения"
+                                  : e.getMessage();
+
+                              runOnUiThread(
+                                  () -> {
+
+                                      if (
+                                          isFinishing()
+                                          || isDestroyed()
+                                      ) {
+                                          return;
+                                      }
+
+                                      busy = false;
+
+                                      reply(
+                                          "Не удалось получить "
+                                          + "ответ Gemini: "
+                                          + error
+                                      );
+                                  }
+                              );
+                          }
+                      }
+                  );
+              }
+
+              private void media(int keyCode) {
+
+                  try {
+
+                      AudioManager audio =
+                          (AudioManager)getSystemService(
+                              AUDIO_SERVICE
+                          );
+
+                      audio.dispatchMediaKeyEvent(
+                          new KeyEvent(
+                              KeyEvent.ACTION_DOWN,
+                              keyCode
+                          )
+                      );
+
+                      audio.dispatchMediaKeyEvent(
+                          new KeyEvent(
+                              KeyEvent.ACTION_UP,
+                              keyCode
+                          )
+                      );
+
+                  } catch (RuntimeException e) {
+
+                      toast(
+                          "Управление музыкой недоступно"
+                      );
+                  }
+              }
+
+              private void volume(int direction) {
+
+                  try {
+
+                      AudioManager audio =
+                          (AudioManager)getSystemService(
+                              AUDIO_SERVICE
+                          );
+
+                      audio.adjustStreamVolume(
+                          AudioManager.STREAM_MUSIC,
+                          direction,
+                          AudioManager.FLAG_SHOW_UI
+                      );
+
+                  } catch (RuntimeException e) {
+
+                      toast(
+                          "Не удалось изменить громкость"
+                      );
+                  }
+              }
+
+              private void openApp(String packageId) {
+
+                  Intent intent =
+                      getPackageManager()
+                          .getLaunchIntentForPackage(
+                              packageId
+                          );
+
+                  if (intent == null) {
+
+                      toast(
+                          "Приложение не установлено "
+                          + "или недоступно"
+                      );
+
+                      return;
+                  }
+
+                  launch(intent);
+              }
+
+              private void launch(Intent intent) {
+
+                  try {
+
+                      startActivity(intent);
+
+                  } catch (RuntimeException e) {
+
+                      toast(
+                          "Не удалось открыть приложение"
+                      );
+                  }
+              }
+
+              private void shareText() {
+
+                  String text =
+                      input.getText()
+                          .toString()
+                          .trim();
+
+                  if (text.isEmpty()) {
+
+                      toast(
+                          "Сначала введите текст "
+                          + "в поле сообщения"
+                      );
+
+                      return;
+                  }
+
+                  Intent share =
+                      new Intent(Intent.ACTION_SEND);
+
+                  share.setType("text/plain");
+
+                  share.putExtra(
+                      Intent.EXTRA_TEXT,
+                      text
+                  );
+
+                  share.setPackage(
+                      "com.exteragram.messenger"
+                  );
+
+                  try {
+
+                      startActivity(share);
+
+                  } catch (RuntimeException e) {
+
+                      share.setPackage(null);
+
+                      launch(
+                          Intent.createChooser(
+                              share,
+                              "Отправить сообщение"
+                          )
+                      );
+                  }
+              }
+
+              private void showMemory() {
+
+                  String memory =
+                      prefs.getString(
+                          "memory",
+                          ""
+                      );
+
+                  new AlertDialog.Builder(this)
+                      .setTitle(
+                          "Память помощника"
+                      )
+                      .setMessage(
+                          memory.isEmpty()
+                          ? "Пока нет сохранённых заметок"
+                          : memory
+                      )
+                      .setPositiveButton(
+                          "Закрыть",
+                          null
+                      )
+                      .show();
+              }
 
               @Override
-              public void onDestroy() {
+              protected void onResume() {
+
+                  super.onResume();
+
+                  if (petStats != null) {
+                      refreshStats();
+                  }
+              }
+
+              @Override
+              protected void onDestroy() {
 
                   handler.removeCallbacksAndMessages(null);
 
-                  hideBubble();
-                  hideMenu();
-                  removePet();
+                  executor.shutdownNow();
 
-                  stopForeground(STOP_FOREGROUND_REMOVE);
+                  if (tts != null) {
+
+                      tts.stop();
+                      tts.shutdown();
+                  }
 
                   super.onDestroy();
               }
           }
           EOF
 
-      - name: Create JARVIS 10 companion settings and controls
-        shell: bash
+      - name: Build JARVIS APK
+        working-directory: jarvis
         run: |
-          cd jarvis/app/src/main/java/com/jarvis/arc
+          gradle :app:assembleDebug --no-daemon --stacktrace
 
-          cat > BuddyModule.txt <<'EOF'
-
-              void buddyPage() {
-
-                  add(title("МОЙ ПОМОЩНИК"));
-
-                  BuddyView preview=new BuddyView(this);
-
-                  preview.setPreview(true);
-
-                  preview.setAccent(
-                      prefs.getInt("buddyColor",CYAN)
-                  );
-
-                  preview.setOnClickListener(v->{
-
-                      preview.setMood(1);
-
-                      handler.postDelayed(
-                          ()->preview.setMood(0),
-                          2000
-                      );
-
-                      toast("К вашим услугам, "+owner()+"!");
-                  });
-
-                  body.addView(
-                      preview,
-                      new LinearLayout.LayoutParams(-1,dp(185))
-                  );
-
-                  int xp=prefs.getInt("buddyXP",0);
-
-                  int friendship=prefs.getInt(
-                      "friendship",20
-                  );
-
-                  LinearLayout stats=card();
-
-                  stats.addView(
-                      label(
-                          prefs.getString("buddyName","ARC")+
-                          "  •  Уровень "+(1+xp/100),
-                          19,CYAN
-                      )
-                  );
-
-                  stats.addView(
-                      label(
-                          "Опыт: "+(xp%100)+" / 100",
-                          15,WHITE
-                      )
-                  );
-
-                  ProgressBar experience=new ProgressBar(
-                      this,null,
-                      android.R.attr.progressBarStyleHorizontal
-                  );
-
-                  experience.setMax(100);
-                  experience.setProgress(xp%100);
-
-                  stats.addView(experience);
-
-                  stats.addView(
-                      label(
-                          "Дружба: "+friendship+"%",
-                          15,WHITE
-                      )
-                  );
-
-                  ProgressBar affection=new ProgressBar(
-                      this,null,
-                      android.R.attr.progressBarStyleHorizontal
-                  );
-
-                  affection.setMax(100);
-                  affection.setProgress(friendship);
-
-                  stats.addView(affection);
-
-                  stats.addView(
-                      label(
-                          "Энергия: "+battery()+"%",
-                          15,WHITE
-                      )
-                  );
-
-                  stats.addView(
-                      label(
-                          "Настроение: "+
-                          (battery()<=15
-                              ?"Устал"
-                              :friendship>=70
-                              ?"Счастлив"
-                              :"Спокойный"),
-                          15,WHITE
-                      )
-                  );
-
-                  add(stats);
-
-                  boolean permission =
-                      Settings.canDrawOverlays(this);
-
-                  add(label(
-                      permission
-                          ?"● Показ поверх приложений разрешён"
-                          :"● Необходимо разрешение поверх приложений",
-                      13,
-                      permission?GREEN:RED
-                  ));
-
-                  add(button(
-                      "РАЗРЕШИТЬ ПОКАЗ ПОВЕРХ ПРИЛОЖЕНИЙ",
-                      this::overlayPermission
-                  ));
-
-                  add(button(
-                      "ЗАПУСТИТЬ ПИТОМЦА",
-                      this::startBuddy
-                  ));
-
-                  add(button(
-                      "СКРЫТЬ ПИТОМЦА",
-                      ()->{
-
-                          stopService(
-                              new Intent(
-                                  this,BuddyService.class
-                              )
-                          );
-
-                          toast("Питомец скрыт.");
-                      }
-                  ));
-
-                  add(title("ВНЕШНОСТЬ"));
-
-                  EditText name=input("Имя питомца");
-
-                  name.setText(
-                      prefs.getString("buddyName","ARC")
-                  );
-
-                  add(name);
-
-                  add(button(
-                      "СОХРАНИТЬ ИМЯ",
-                      ()->{
-
-                          String value=name.getText()
-                              .toString().trim();
-
-                          if(value.isEmpty()) value="ARC";
-
-                          if(value.length()>24) {
-                              value=value.substring(0,24);
-                          }
-
-                          prefs.edit()
-                              .putString("buddyName",value)
-                              .apply();
-
-                          page(11);
-
-                          toast(
-                              "Имя сохранено. Перезапустите питомца."
-                          );
-                      }
-                  ));
-
-                  add(button(
-                      "ЦВЕТ ПИТОМЦА",
-                      ()->{
-
-                          String[] names={
-                              "Голубой",
-                              "Фиолетовый",
-                              "Зелёный",
-                              "Красный",
-                              "Золотой",
-                              "Розовый"
-                          };
-
-                          int[] colors={
-                              Color.rgb(30,220,255),
-                              Color.rgb(168,115,255),
-                              Color.rgb(72,243,170),
-                              Color.rgb(255,88,98),
-                              Color.rgb(255,205,80),
-                              Color.rgb(255,112,190)
-                          };
-
-                          new AlertDialog.Builder(this)
-                              .setTitle("Цвет питомца")
-                              .setItems(names,(d,w)->{
-
-                                  prefs.edit()
-                                      .putInt(
-                                          "buddyColor",colors[w]
-                                      )
-                                      .apply();
-
-                                  page(11);
-                              })
-                              .show();
-                      }
-                  ));
-
-                  TextView sizeLabel=label(
-                      "Размер: "+
-                      prefs.getInt("buddySize",86)+" dp",
-                      15,WHITE
-                  );
-
-                  add(sizeLabel);
-
-                  SeekBar size=new SeekBar(this);
-
-                  size.setMax(90);
-
-                  size.setProgress(
-                      prefs.getInt("buddySize",86)-55
-                  );
-
-                  size.setOnSeekBarChangeListener(
-                      new SeekBar.OnSeekBarChangeListener() {
-
-                          public void onProgressChanged(
-                              SeekBar bar,int value,boolean user
-                          ) {
-
-                              int actual=55+value;
-
-                              prefs.edit()
-                                  .putInt("buddySize",actual)
-                                  .apply();
-
-                              sizeLabel.setText(
-                                  "Размер: "+actual+" dp"
-                              );
-                          }
-
-                          public void onStartTrackingTouch(
-                              SeekBar bar
-                          ) {}
-
-                          public void onStopTrackingTouch(
-                              SeekBar bar
-                          ) {}
-                      }
-                  );
-
-                  add(size);
-
-                  add(button(
-                      "ПРИМЕНИТЬ И ЗАПУСТИТЬ",
-                      this::startBuddy
-                  ));
-
-                  add(button(
-                      "СБРОС ПОЛОЖЕНИЯ",
-                      ()->{
-
-                          prefs.edit()
-                              .remove("buddyX")
-                              .remove("buddyY")
-                              .apply();
-
-                          toast(
-                              "Положение сброшено. Перезапустите питомца."
-                          );
-                      }
-                  ));
-
-                  add(label(
-                      "Нажмите на робота, чтобы открыть меню. "+
-                      "Перетащите его пальцем в любое удобное место. "+
-                      "При бездействии он засыпает. "+
-                      "Для работы используется служба с постоянным "+
-                      "уведомлением. Питомец не читает содержимое экрана.",
-                      14,MUTED
-                  ));
-
-                  add(button("НАЗАД",()->page(0)));
-              }
-
-              void overlayPermission() {
-
-                  try {
-
-                      Intent i=new Intent(
-                          Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                          Uri.parse("package:"+getPackageName())
-                      );
-
-                      startActivity(i);
-
-                  } catch(Exception e) {
-
-                      try {
-
-                          startActivity(
-                              new Intent(
-                                  Settings.ACTION_MANAGE_OVERLAY_PERMISSION
-                              )
-                          );
-
-                      } catch(Exception ignored) {
-
-                          toast(
-                              "Откройте специальные разрешения Android."
-                          );
-                      }
-                  }
-              }
-
-              void startBuddy() {
-
-                  if(!Settings.canDrawOverlays(this)) {
-
-                      overlayPermission();
-
-                      return;
-                  }
-
-                  if(Build.VERSION.SDK_INT>=33&&
-                     checkSelfPermission(
-                         android.Manifest.permission.POST_NOTIFICATIONS
-                     )!=PackageManager.PERMISSION_GRANTED&&
-                     !prefs.getBoolean(
-                         "buddyNotificationAsked",false
-                     )) {
-
-                      prefs.edit()
-                          .putBoolean(
-                              "buddyNotificationAsked",true
-                          )
-                          .apply();
-
-                      requestPermissions(
-                          new String[]{
-                              android.Manifest.permission.POST_NOTIFICATIONS
-                          },601
-                      );
-
-                      return;
-                  }
-
-                  try {
-
-                      Intent i=new Intent(
-                          this,BuddyService.class
-                      );
-
-                      i.setAction(BuddyService.REFRESH);
-
-                      startForegroundService(i);
-
-                      toast(
-                          "Запускаю экранного помощника."
-                      );
-
-                  } catch(Exception e) {
-
-                      log("Buddy: "+error(e));
-
-                      toast(
-                          "Ошибка запуска: "+error(e)
-                      );
-                  }
-              }
-
-              void phonePage() {
-
-                  add(title("УПРАВЛЕНИЕ ТЕЛЕФОНОМ"));
-
-                  LinearLayout info=card();
-
-                  info.addView(
-                      label(
-                          PhoneTools.batteryInfo(this),
-                          15,WHITE
-                      )
-                  );
-
-                  info.addView(
-                      label(
-                          "Сеть: "+PhoneTools.network(this),
-                          15,CYAN
-                      )
-                  );
-
-                  info.addView(
-                      label(
-                          "Работа телефона: "+
-                          PhoneTools.uptime(),
-                          15,WHITE
-                      )
-                  );
-
-                  add(info);
-
-                  add(title("МУЗЫКА"));
-
-                  LinearLayout music=row();
-
-                  flex(
-                      music,
-                      button("НАЗАД",()->PhoneTools.media(
-                          this,KeyEvent.KEYCODE_MEDIA_PREVIOUS
-                      )),1
-                  );
-
-                  flex(
-                      music,
-                      button("ПАУЗА",()->PhoneTools.media(
-                          this,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-                      )),1
-                  );
-
-                  flex(
-                      music,
-                      button("ВПЕРЁД",()->PhoneTools.media(
-                          this,KeyEvent.KEYCODE_MEDIA_NEXT
-                      )),1
-                  );
-
-                  add(music);
-
-                  LinearLayout sound=row();
-
-                  flex(
-                      sound,
-                      button("ГРОМЧЕ",()->volume(true)),1
-                  );
-
-                  flex(
-                      sound,
-                      button("ТИШЕ",()->volume(false)),1
-                  );
-
-                  add(sound);
-
-                  LinearLayout light=row();
-
-                  flex(
-                      light,
-                      button("ФОНАРИК ВКЛ",()->{
-
-                          if(flash(true)) {
-                              toast("Фонарик включён.");
-                          }
-                      }),1
-                  );
-
-                  flex(
-                      light,
-                      button("ФОНАРИК ВЫКЛ",()->{
-
-                          if(flash(false)) {
-                              toast("Фонарик выключен.");
-                          }
-                      }),1
-                  );
-
-                  add(light);
-
-                  add(title("ПРИЛОЖЕНИЯ"));
-
-                  toolPair(
-                      "Камера","camera",
-                      "Галерея","gallery"
-                  );
-
-                  toolPair(
-                      "Контакты","contacts",
-                      "Телефон","phone"
-                  );
-
-                  toolPair(
-                      "Календарь","calendar",
-                      "Калькулятор","calculator"
-                  );
-
-                  toolPair(
-                      "Файлы","files",
-                      "Хранилище","storage"
-                  );
-
-                  add(button(
-                      "ВСЕ УСТАНОВЛЕННЫЕ ПРИЛОЖЕНИЯ",
-                      this::installedApps
-                  ));
-
-                  add(title("СИСТЕМНЫЕ НАСТРОЙКИ"));
-
-                  toolPair(
-                      "Wi-Fi","wifi",
-                      "Bluetooth","bluetooth"
-                  );
-
-                  toolPair(
-                      "Экран","display",
-                      "Звук","sound"
-                  );
-
-                  toolPair(
-                      "NFC","nfc",
-                      "Геолокация","location"
-                  );
-
-                  toolPair(
-                      "Приложения","apps",
-                      "Энергосбережение","power"
-                  );
-
-                  add(button(
-                      "ПОЛНАЯ ДИАГНОСТИКА",
-                      ()->actionReply(
-                          "Диагностика телефона",
-                          diagnostics()+"\n\n"+
-                          PhoneTools.batteryInfo(this)+
-                          "\nТип сети: "+
-                          PhoneTools.network(this)+
-                          "\nВремя работы: "+
-                          PhoneTools.uptime()
-                      )
-                  ));
-
-                  add(button(
-                      "НА ГЛАВНУЮ",
-                      ()->page(0)
-                  ));
-              }
-
-              void toolPair(
-                  String a,String first,
-                  String b,String second
-              ) {
-
-                  LinearLayout r=row();
-
-                  flex(
-                      r,
-                      button(a,()->openTool(first)),1
-                  );
-
-                  flex(
-                      r,
-                      button(b,()->openTool(second)),1
-                  );
-
-                  add(r);
-              }
-
-              void openTool(String name) {
-
-                  if(!PhoneTools.launch(
-                      this,PhoneTools.tool(name)
-                  )) {
-
-                      toast(
-                          "Эта функция недоступна на устройстве."
-                      );
-                  }
-              }
-
-              ArrayList<android.content.pm.ResolveInfo>
-              launcherApps() {
-
-                  Intent intent=new Intent(
-                      Intent.ACTION_MAIN
-                  );
-
-                  intent.addCategory(
-                      Intent.CATEGORY_LAUNCHER
-                  );
-
-                  ArrayList<android.content.pm.ResolveInfo> list =
-                      new ArrayList<>(
-                          getPackageManager()
-                              .queryIntentActivities(intent,0)
-                      );
-
-                  Collections.sort(
-                      list,
-                      new android.content.pm.ResolveInfo
-                          .DisplayNameComparator(
-                              getPackageManager()
-                          )
-                  );
-
-                  return list;
-              }
-
-              void installedApps() {
-
-                  ArrayList<android.content.pm.ResolveInfo> apps =
-                      launcherApps();
-
-                  ArrayList<String> names=new ArrayList<>();
-
-                  for(android.content.pm.ResolveInfo item:apps) {
-
-                      names.add(
-                          item.loadLabel(
-                              getPackageManager()
-                          ).toString()
-                      );
-                  }
-
-                  new AlertDialog.Builder(this)
-                      .setTitle("Приложения телефона")
-                      .setItems(
-                          names.toArray(new String[0]),
-                          (d,w)->{
-
-                              android.content.pm.ResolveInfo item =
-                                  apps.get(w);
-
-                              Intent launch=new Intent(
-                                  Intent.ACTION_MAIN
-                              );
-
-                              launch.addCategory(
-                                  Intent.CATEGORY_LAUNCHER
-                              );
-
-                              launch.setClassName(
-                                  item.activityInfo.packageName,
-                                  item.activityInfo.name
-                              );
-
-                              if(!PhoneTools.launch(
-                                  this,launch
-                              )) {
-
-                                  toast(
-                                      "Не удалось открыть приложение."
-                                  );
-                              }
-                          }
-                      )
-                      .show();
-              }
-
-              boolean launchByName(String name) {
-
-                  String target=normalize(name);
-
-                  for(android.content.pm.ResolveInfo item:
-                      launcherApps()) {
-
-                      String label=normalize(
-                          item.loadLabel(
-                              getPackageManager()
-                          ).toString()
-                      );
-
-                      if(!label.equals(target)) continue;
-
-                      Intent launch=new Intent(
-                          Intent.ACTION_MAIN
-                      );
-
-                      launch.addCategory(
-                          Intent.CATEGORY_LAUNCHER
-                      );
-
-                      launch.setClassName(
-                          item.activityInfo.packageName,
-                          item.activityInfo.name
-                      );
-
-                      return PhoneTools.launch(
-                          this,launch
-                      );
-                  }
-
-                  return false;
-              }
-
-              void neuralVoicePicker() {
-
-                  String[] voices={
-                      "Charon",
-                      "Orus",
-                      "Algenib",
-                      "Fenrir",
-                      "Gacrux",
-                      "Alnilam"
-                  };
-
-                  new AlertDialog.Builder(this)
-                      .setTitle("Голос нейросети")
-                      .setItems(
-                          voices,
-                          (d,w)->{
-
-                              prefs.edit()
-                                  .putString(
-                                      "neuralVoice",voices[w]
-                                  )
-                                  .putBoolean("neural",true)
-                                  .putBoolean("speech",true)
-                                  .apply();
-
-                              page(6);
-
-                              speak(
-                                  "Добрый вечер, "+owner()+
-                                  ". Полагаю, нам пора "+
-                                  "приступить к работе."
-                              );
-                          }
-                      )
-                      .show();
-              }
-
-              void handleBuddyIntent(Intent intent) {
-
-                  if(intent==null) return;
-
-                  String action=intent.getStringExtra(
-                      "buddy_action"
-                  );
-
-                  if(action==null) return;
-
-                  intent.removeExtra("buddy_action");
-
-                  handler.post(()->{
-
-                      if(destroyed) return;
-
-                      switch(action) {
-
-                          case "listen":
-
-                              page(0);
-                              listen();
-
-                              break;
-
-                          case "chat":
-
-                              page(1);
-
-                              break;
-
-                          case "tools":
-
-                              page(12);
-
-                              break;
-
-                          case "pet":
-
-                              page(11);
-
-                              break;
-
-                          case "extera":
-
-                              page(5);
-
-                              break;
-
-                          case "flash":
-
-                              page(12);
-
-                              break;
-                      }
-                  });
-              }
-
-              @Override
-              protected void onNewIntent(Intent intent) {
-
-                  super.onNewIntent(intent);
-
-                  setIntent(intent);
-
-                  handleBuddyIntent(intent);
-              }
-
-              boolean buddyCommand(String original) {
-
-                  String q=normalize(original);
-
-                  if(q.equals("покажи питомца")||
-                     q.equals("включи питомца")||
-                     q.equals("появись на экране")) {
-
-                      startBuddy();
-
-                      return true;
-                  }
-
-                  if(q.equals("скрой питомца")||
-                     q.equals("убери питомца")) {
-
-                      stopService(
-                          new Intent(
-                              this,BuddyService.class
-                          )
-                      );
-
-                      return done(
-                          original,
-                          "Хорошо, "+owner()+
-                          ". Скроюсь с экрана."
-                      );
-                  }
-
-                  if(q.equals("мой питомец")||
-                     q.equals("открой питомца")) {
-
-                      page(11);
-
-                      return true;
-                  }
-
-                  if(q.equals("управление телефоном")||
-                     q.equals("открой панель управления")) {
-
-                      page(12);
-
-                      return true;
-                  }
-
-                  if(q.equals("включи музыку")||
-                     q.equals("пауза")||
-                     q.equals("останови музыку")||
-                     q.equals("продолжи музыку")) {
-
-                      int key=q.equals("пауза")||
-                          q.equals("останови музыку")
-                          ?KeyEvent.KEYCODE_MEDIA_PAUSE
-                          :KeyEvent.KEYCODE_MEDIA_PLAY;
-
-                      PhoneTools.media(this,key);
-
-                      toast("Команда передана проигрывателю.");
-
-                      return true;
-                  }
-
-                  if(q.equals("следующий трек")||
-                     q.equals("следующая песня")) {
-
-                      PhoneTools.media(
-                          this,
-                          KeyEvent.KEYCODE_MEDIA_NEXT
-                      );
-
-                      toast("Следующий трек.");
-
-                      return true;
-                  }
-
-                  if(q.equals("предыдущий трек")||
-                     q.equals("предыдущая песня")) {
-
-                      PhoneTools.media(
-                          this,
-                          KeyEvent.KEYCODE_MEDIA_PREVIOUS
-                      );
-
-                      toast("Предыдущий трек.");
-
-                      return true;
-                  }
-
-                  if(q.equals("температура телефона")||
-                     q.equals("состояние батареи")||
-                     q.equals("температура аккумулятора")) {
-
-                      return done(
-                          original,
-                          PhoneTools.batteryInfo(this)
-                      );
-                  }
-
-                  if(q.equals("сколько работает телефон")) {
-
-                      return done(
-                          original,
-                          "Время работы после загрузки: "+
-                          PhoneTools.uptime()
-                      );
-                  }
-
-                  if(q.equals("какая сейчас сеть")) {
-
-                      return done(
-                          original,
-                          "Текущее подключение: "+
-                          PhoneTools.network(this)
-                      );
-                  }
-
-                  if(q.equals("как твое настроение")) {
-
-                      int friendship=prefs.getInt(
-                          "friendship",20
-                      );
-
-                      String text=battery()<15
-                          ?"Могло быть лучше, "+owner()+
-                           ". Нам бы сейчас не помешала зарядка."
-                          :friendship>65
-                          ?"Превосходно. Полагаю, мы с вами "+
-                           "стали отличной командой."
-                          :"Всё в порядке, "+owner()+
-                           ". Готов к новым задачам.";
-
-                      return done(original,text);
-                  }
-
-                  if(q.equals("какой у тебя уровень")) {
-
-                      int xp=prefs.getInt("buddyXP",0);
-
-                      return done(
-                          original,
-                          "Мой уровень: "+(1+xp/100)+
-                          ". До следующего уровня осталось "+
-                          (100-xp%100)+" очков опыта."
-                      );
-                  }
-
-                  if(q.equals("открой камеру")) {
-
-                      openTool("camera");
-
-                      return true;
-                  }
-
-                  if(q.equals("открой калькулятор")) {
-
-                      openTool("calculator");
-
-                      return true;
-                  }
-
-                  if(q.equals("открой галерею")) {
-
-                      openTool("gallery");
-
-                      return true;
-                  }
-
-                  if(q.equals("открой календарь")) {
-
-                      openTool("calendar");
-
-                      return true;
-                  }
-
-                  if(q.equals("открой контакты")) {
-
-                      openTool("contacts");
-
-                      return true;
-                  }
-
-                  if(q.equals("открой файлы")) {
-
-                      openTool("files");
-
-                      return true;
-                  }
-
-                  if(q.equals("открой настройки экрана")||
-                     q.equals("настрой яркость")) {
-
-                      openTool("display");
-
-                      return true;
-                  }
-
-                  if(q.equals("открой настройки звука")) {
-
-                      openTool("sound");
-
-                      return true;
-                  }
-
-                  if(q.equals("открой приложения")) {
-
-                      installedApps();
-
-                      return true;
-                  }
-
-                  if(q.equals("включи энергосбережение")) {
-
-                      openTool("power");
-
-                      return true;
-                  }
-
-                  if(q.startsWith("позвони ")) {
-
-                      String number=q.substring(8)
-                          .replaceAll("[\\s()\\-]","");
-
-                      if(number.matches("\\+?[0-9]{3,15}")) {
-
-                          Intent call=new Intent(
-                              Intent.ACTION_DIAL,
-                              Uri.parse("tel:"+number)
-                          );
-
-                          PhoneTools.launch(this,call);
-
-                          return true;
-                      }
-                  }
-
-                  if(q.startsWith("запусти приложение ")) {
-
-                      String app=q.substring(
-                          "запусти приложение ".length()
-                      );
-
-                      if(launchByName(app)) {
-                          return true;
-                      }
-
-                      return done(
-                          original,
-                          "Приложение с таким названием "+
-                          "не найдено, "+owner()+"."
-                      );
-                  }
-
-                  return false;
-              }
-
-          EOF
-
-      - name: Connect new modules to JARVIS intelligence
-        shell: bash
+      - name: Prepare APK
         run: |
-          cd jarvis/app/src/main/java/com/jarvis/arc
+          mkdir -p output
 
-          python3 <<'PY'
-          from pathlib import Path
+          cp jarvis/app/build/outputs/apk/debug/app-debug.apk \
+             output/JARVIS-10.0.apk
 
-          file = Path("MainActivity.java")
+          ls -lh output/
 
-          source = file.read_text()
-
-          module = Path("BuddyModule.txt").read_text()
-
-          def replace_once(old,new):
-              global source
-
-              if old not in source:
-                  raise SystemExit(
-                      "Missing original code marker: "+old
-                  )
-
-              source=source.replace(old,new,1)
-
-          if "import android.content.ClipboardManager;" not in source:
-
-              replace_once(
-                  "import android.text.*;",
-                  "import android.text.*;\nimport android.content.ClipboardManager;"
-              )
-
-          source=source.replace(
-              "Джарвис 5.0",
-              "Джарвис 10.0"
-          )
-
-          source=source.replace(
-              "J.A.R.V.I.S. 5.0",
-              "J.A.R.V.I.S. 10.0"
-          )
-
-          source=source.replace(
-              "A R C   E D I T I O N   //   5.0",
-              "B U D D Y   E D I T I O N   //   10.0"
-          )
-
-          source=source.replace(
-              "ARC EDITION",
-              "BUDDY EDITION"
-          )
-
-          replace_once(
-              "handler.post(tick);",
-              """handler.post(tick);
-
-                  handleBuddyIntent(getIntent());"""
-          )
-
-          replace_once(
-              "if(n==10) protocols();",
-              """if(n==10) protocols();
-
-                  if(n==11) buddyPage();
-
-                  if(n==12) phonePage();"""
-          )
-
-          replace_once(
-              'void home() {',
-              '''void home() {
-
-                  LinearLayout quick=row();
-
-                  flex(
-                      quick,
-                      button("МОЙ ПИТОМЕЦ",()->page(11)),
-                      1
-                  );
-
-                  flex(
-                      quick,
-                      button("ТЕЛЕФОН",()->page(12)),
-                      1
-                  );
-
-                  add(quick);
-              '''
-          )
-
-          replace_once(
-              'void settings() {',
-              '''void settings() {
-
-                  add(button(
-                      "ЭКРАННЫЙ ПОМОЩНИК",
-                      ()->page(11)
-                  ));
-
-                  add(button(
-                      "УПРАВЛЕНИЕ ТЕЛЕФОНОМ",
-                      ()->page(12)
-                  ));
-              '''
-          )
-
-          replace_once(
-              'void voices() {',
-              '''void voices() {
-
-                  add(button(
-                      "ГОЛОС ИИ: "+
-                      prefs.getString("neuralVoice","Charon"),
-                      this::neuralVoicePicker
-                  ));
-
-                  toggle(
-                      "РЕЗЕРВНЫЙ ГОЛОС ANDROID",
-                      "androidFallback",
-                      false
-                  );
-              '''
-          )
-
-          replace_once(
-              'if(local(q)) return;',
-              '''if(buddyCommand(q)) return;
-
-                  if(local(q)) return;'''
-          )
-
-          replace_once(
-              'if(requestCode==200) {',
-              '''if(requestCode==601) {
-
-                      startBuddy();
-
-                      return;
-                  }
-
-                  if(requestCode==200) {'''
-          )
-
-          replace_once(
-              'byte[] pcm=Gemini.voice(key,selected,text);',
-              '''byte[] pcm=Gemini.voice(
-                              key,
-                              selected,
-                              text,
-                              prefs.getString(
-                                  "neuralVoice","Charon"
-                              )
-                          );'''
-          )
-
-          replace_once(
-              'void systemSpeak(String text,int id) {',
-              '''void systemSpeak(String text,int id) {
-
-                  if(prefs.getBoolean("neural",false)&&
-                     !prefs.getBoolean("androidFallback",false)) {
-
-                      speaking=false;
-
-                      refresh();
-
-                      toast(
-                          "Нейроголос недоступен. "+
-                          "Проверьте модели TTS, длину ответа "+
-                          "и журнал ошибок."
-                      );
-
-                      return;
-                  }
-              '''
-          )
-
-          replace_once(
-              'final String system=instruction;',
-              '''instruction+=
-                      " Общайся естественно и не повторяй одни и те же фразы. "+
-                      "Не начинай каждый ответ одинаково. "+
-                      "Иногда используй мягкий юмор. "+
-                      "Не используй длинные приветствия. "+
-                      "Когда пользователь устал, проявляй тактичность. "+
-                      "Когда он просит помочь с кодом, отвечай точно. "+
-                      "Избегай механических фраз вроде запрос обработан. "+
-                      "Не придумывай сведения о состоянии устройства. "+
-                      "Ты также управляешь дружелюбным экранным "+
-                      "персонажем по имени "+
-                      prefs.getString("buddyName","ARC")+". "+
-                      "Уровень персонажа: "+
-                      (1+prefs.getInt("buddyXP",0)/100)+". "+
-                      "Текущая сеть: "+PhoneTools.network(this)+". ";
-
-                  final String system=instruction;'''
-          )
-
-          last=source.rfind("}")
-
-          if last<0:
-              raise SystemExit("MainActivity closing brace not found")
-
-          source=source[:last]+"\n"+module+"\n}\n"
-
-          file.write_text(source)
-
-          gemini=Path("Gemini.java")
-
-          ai=gemini.read_text()
-
-          import re
-
-          ai,count=re.subn(
-              r'(public static byte\[\] voice\s*\(\s*String key,\s*String model,\s*String message)\s*\)',
-              r'\1, String voiceName)',
-              ai,
-              count=1
-          )
-
-          if count!=1:
-              raise SystemExit("Gemini voice method not found")
-
-          ai=ai.replace(
-              '.put("voiceName","Charon")',
-              '.put("voiceName",voiceName)'
-          )
-
-          ai=ai.replace(
-              "Низкий естественный тембр, ясное произношение, ",
-              "Естественный уверенный тембр, выразительное произношение, "
-          )
-
-          ai=ai.replace(
-              "Без акцента и театральности. ",
-              "Говори живо, без механических интонаций. "+
-              "Используй естественные смысловые паузы, "+
-              "лёгкую эмоциональность и спокойную уверенность. "+
-              "Не меняй содержание текста. "
-          )
-
-          gemini.write_text(ai)
-
-          Path("BuddyModule.txt").unlink()
-
-          print("JARVIS 10.0 modules connected successfully")
-          PY
-
-      - name: Check JARVIS 10 project
-        shell: bash
-        run: |
-          cd jarvis/app/src/main/java/com/jarvis/arc
-
-          test -s MainActivity.java
-          test -s Gemini.java
-          test -s BuddyService.java
-          test -s BuddyView.java
-          test -s PhoneTools.java
-          test -s Reactor.java
-          test -s Vault.java
-
-          grep -q "void buddyPage()" MainActivity.java
-          grep -q "void phonePage()" MainActivity.java
-          grep -q "class BuddyService" BuddyService.java
-
-          echo "Generated source files:"
-          wc -l *.java
-
-      - name: Build JARVIS 10.0 APK
-        shell: bash
-        run: |
-          cd jarvis
-
-          gradle assembleDebug --no-daemon --stacktrace
-
-          cp app/build/outputs/apk/debug/app-debug.apk \
-             ../JARVIS-10.0.apk
-
-      - name: Upload JARVIS 10 APK
+      - name: Upload JARVIS APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-10.0-APK
-          path: JARVIS-10.0.apk
+          path: output/JARVIS-10.0.apk
           if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload JARVIS 10 source
-        uses: actions/upload-artifact@v4
-        with:
-          name: JARVIS-10.0-SOURCE
-          path: |
-            jarvis/settings.gradle
-            jarvis/build.gradle
-            jarvis/gradle.properties
-            jarvis/app/build.gradle
-            jarvis/app/src/
           retention-days: 30
