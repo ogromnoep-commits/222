@@ -1,0 +1,3968 @@
+name: JARVIS 50.0 NEXUS INFINITY
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+
+  nexus:
+
+    name: JARVIS 50 - ${{ matrix.platform }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-latest
+          - platform: windows
+            os: windows-latest
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+
+    steps:
+
+      - name: Setup Java
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: stable
+          cache: true
+
+      - name: Create NEXUS project
+        shell: bash
+        run: |
+          set -e
+
+          flutter --version
+
+          flutter create \
+            --org com.jarvis \
+            --project-name nexus \
+            --platforms=${{ matrix.platform }} \
+            nexus
+
+          cd nexus
+
+          flutter pub add \
+            http \
+            shared_preferences \
+            url_launcher \
+            image_picker \
+            intl
+
+          mkdir -p lib
+
+      - name: Create NEXUS intelligence
+        shell: bash
+        run: |
+          cat > nexus/lib/brain.dart <<'DART'
+          import 'dart:convert';
+          import 'dart:typed_data';
+
+          import 'package:http/http.dart' as http;
+
+          class NexusBrain {
+
+            static Future<String> ask({
+              required String question,
+              required String key,
+              required String model,
+              required String owner,
+              required String character,
+              required List<Map<String, String>> history,
+              Uint8List? image,
+              String mime = 'image/jpeg',
+            }) async {
+
+              if (key.trim().isEmpty) {
+                return 'Сэр, подключите Gemini API в настройках.';
+              }
+
+              if (!RegExp(r'^[a-zA-Z0-9._-]+$')
+                  .hasMatch(model.trim())) {
+                return 'Некорректное название модели.';
+              }
+
+              try {
+
+                final contents = <Map<String, dynamic>>[];
+
+                if (image == null) {
+
+                  for (final item in history) {
+
+                    contents.add({
+                      'role': item['role'],
+                      'parts': [
+                        {'text': item['text']}
+                      ]
+                    });
+                  }
+                }
+
+                final parts = <Map<String, dynamic>>[
+                  {'text': question}
+                ];
+
+                if (image != null) {
+
+                  parts.add({
+                    'inline_data': {
+                      'mime_type': mime,
+                      'data': base64Encode(image),
+                    }
+                  });
+                }
+
+                contents.add({
+                  'role': 'user',
+                  'parts': parts
+                });
+
+                final body = {
+
+                  'systemInstruction': {
+
+                    'parts': [
+
+                      {
+                        'text':
+                          'Ты J.A.R.V.I.S. NEXUS INFINITY 50.0. '
+                          'Ты персональный помощник. '
+                          'Обращайся к пользователю: $owner. '
+                          'Стиль общения: $character. '
+                          'Отвечай по-русски. '
+                          'Используй уместную иронию. '
+                          'Объясняй понятно и точно. '
+                          'Не выдумывай факты. '
+                          'Если изображение нечитаемо, скажи об этом. '
+                          'Не утверждай, что управлял устройством '
+                          'или искал информацию в интернете, '
+                          'если соответствующее действие не выполнялось.'
+                      }
+                    ]
+                  },
+
+                  'contents': contents,
+
+                  'generationConfig': {
+                    'temperature': 0.7,
+                    'maxOutputTokens': 4096
+                  }
+                };
+
+                final endpoint = Uri.parse(
+                  'https://generativelanguage.googleapis.com/'
+                  'v1beta/models/${model.trim()}:generateContent'
+                );
+
+                final response = await http.post(
+
+                  endpoint,
+
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': key.trim()
+                  },
+
+                  body: utf8.encode(jsonEncode(body)),
+
+                ).timeout(
+                  const Duration(seconds: 90)
+                );
+
+                if (response.statusCode == 429) {
+                  return 'Достигнут лимит запросов Gemini.';
+                }
+
+                if (response.statusCode == 404) {
+                  return 'Модель недоступна. Измените её в настройках.';
+                }
+
+                if (response.statusCode == 400 ||
+                    response.statusCode == 403 ||
+                    response.statusCode == 401) {
+
+                  return 'Проверьте API-ключ, модель и доступ к сервису.';
+                }
+
+                if (response.statusCode != 200) {
+
+                  return 'Ошибка Gemini: HTTP ${response.statusCode}';
+                }
+
+                final data = jsonDecode(
+                  utf8.decode(response.bodyBytes)
+                );
+
+                final candidates = data['candidates'] as List?;
+
+                if (candidates == null || candidates.isEmpty) {
+                  return 'Модель не предоставила ответ.';
+                }
+
+                final responseParts =
+                    candidates.first['content']?['parts'] as List?;
+
+                if (responseParts == null) {
+                  return 'Нет текстового ответа.';
+                }
+
+                final answer = responseParts
+                    .where((p) => p['thought'] != true)
+                    .map((p) => p['text'] ?? '')
+                    .join('\n')
+                    .trim();
+
+                return answer.isEmpty
+                    ? 'Не удалось получить ответ.'
+                    : answer;
+
+              } catch (e) {
+
+                return 'Ошибка подключения к нейросети. '
+                    'Проверьте интернет и доступность Gemini.';
+              }
+            }
+
+            static Future<String> weather(String city) async {
+
+              if (city.trim().isEmpty) {
+                return 'Укажите город в настройках.';
+              }
+
+              try {
+
+                final geo = Uri.https(
+                  'geocoding-api.open-meteo.com',
+                  '/v1/search',
+                  {
+                    'name': city.trim(),
+                    'count': '1',
+                    'language': 'ru',
+                    'format': 'json'
+                  }
+                );
+
+                final first = await http.get(geo).timeout(
+                  const Duration(seconds: 20)
+                );
+
+                if (first.statusCode != 200) {
+                  return 'Сервис поиска города недоступен.';
+                }
+
+                final locationData = jsonDecode(
+                  utf8.decode(first.bodyBytes)
+                );
+
+                final locations = locationData['results'] as List?;
+
+                if (locations == null || locations.isEmpty) {
+                  return 'Город не найден.';
+                }
+
+                final location = locations.first;
+
+                final uri = Uri.https(
+                  'api.open-meteo.com',
+                  '/v1/forecast',
+                  {
+                    'latitude': '${location['latitude']}',
+                    'longitude': '${location['longitude']}',
+                    'current':
+                      'temperature_2m,apparent_temperature,'
+                      'relative_humidity_2m,wind_speed_10m,weather_code',
+                    'daily':
+                      'temperature_2m_max,temperature_2m_min,'
+                      'precipitation_probability_max',
+                    'forecast_days': '1',
+                    'timezone': 'auto',
+                    'wind_speed_unit': 'ms'
+                  }
+                );
+
+                final second = await http.get(uri).timeout(
+                  const Duration(seconds: 20)
+                );
+
+                if (second.statusCode != 200) {
+                  return 'Ошибка получения погоды.';
+                }
+
+                final forecast = jsonDecode(
+                  utf8.decode(second.bodyBytes)
+                );
+
+                final current = forecast['current'];
+                final daily = forecast['daily'];
+
+                final code = current['weather_code'] as int;
+
+                String sky = 'Облачность';
+
+                if (code == 0) sky = 'Ясно';
+                if (code == 1) sky = 'Преимущественно ясно';
+                if (code == 2) sky = 'Переменная облачность';
+                if (code == 3) sky = 'Пасмурно';
+                if (code >= 45 && code <= 48) sky = 'Туман';
+                if (code >= 51 && code <= 67) sky = 'Осадки';
+                if (code >= 71 && code <= 77) sky = 'Снег';
+                if (code >= 80 && code <= 82) sky = 'Ливень';
+                if (code >= 85 && code <= 86) sky = 'Снегопад';
+                if (code >= 95) sky = 'Гроза';
+
+                return '${location['name']} • $sky\n'
+                    'Температура: ${current['temperature_2m']} °C\n'
+                    'Ощущается: ${current['apparent_temperature']} °C\n'
+                    'Влажность: ${current['relative_humidity_2m']}%\n'
+                    'Ветер: ${current['wind_speed_10m']} м/с\n'
+                    'Максимум: ${daily['temperature_2m_max'][0]} °C\n'
+                    'Минимум: ${daily['temperature_2m_min'][0]} °C\n'
+                    'Осадки: ${daily['precipitation_probability_max'][0] ?? '—'}%\n'
+                    'Источник: Open-Meteo';
+
+              } catch (e) {
+
+                return 'Не удалось загрузить погоду.';
+              }
+            }
+          }
+          DART
+
+      - name: Create animated ARC reactor
+        shell: bash
+        run: |
+          cat > nexus/lib/reactor.dart <<'DART'
+          import 'dart:math' as math;
+          import 'package:flutter/material.dart';
+
+          class ArcReactor extends StatefulWidget {
+
+            final Color color;
+            final bool active;
+            final double size;
+
+            const ArcReactor({
+              super.key,
+              required this.color,
+              this.active = false,
+              this.size = 260,
+            });
+
+            @override
+            State<ArcReactor> createState() => _ArcReactorState();
+          }
+
+          class _ArcReactorState extends State<ArcReactor>
+              with SingleTickerProviderStateMixin {
+
+            late final AnimationController animation;
+
+            @override
+            void initState() {
+
+              super.initState();
+
+              animation = AnimationController(
+                vsync: this,
+                duration: const Duration(seconds: 18),
+              )..repeat();
+            }
+
+            @override
+            void dispose() {
+
+              animation.dispose();
+
+              super.dispose();
+            }
+
+            @override
+            Widget build(BuildContext context) {
+
+              return RepaintBoundary(
+
+                child: AnimatedBuilder(
+
+                  animation: animation,
+
+                  builder: (context, child) {
+
+                    return CustomPaint(
+
+                      size: Size.square(widget.size),
+
+                      painter: ReactorPainter(
+                        animation.value,
+                        widget.color,
+                        widget.active,
+                      ),
+                    );
+                  },
+                ),
+              );
+            }
+          }
+
+          class ReactorPainter extends CustomPainter {
+
+            final double value;
+            final Color color;
+            final bool active;
+
+            ReactorPainter(
+              this.value,
+              this.color,
+              this.active,
+            );
+
+            @override
+            void paint(Canvas canvas, Size size) {
+
+              final center = size.center(Offset.zero);
+              final radius = size.shortestSide / 2;
+
+              final angle = value * math.pi * 2;
+
+              final pulse =
+                  0.5 + 0.5 * math.sin(angle * 12);
+
+              final paint = Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeCap = StrokeCap.round;
+
+              final glow = Paint()
+
+                ..shader = RadialGradient(
+
+                  colors: [
+                    color.withValues(alpha: 0.40),
+                    color.withValues(alpha: 0.12),
+                    color.withValues(alpha: 0.0),
+                  ],
+
+                ).createShader(
+
+                  Rect.fromCircle(
+                    center: center,
+                    radius: radius,
+                  ),
+                );
+
+              canvas.drawCircle(
+                center,
+                radius,
+                glow,
+              );
+
+              for (int i = 0; i < 7; i++) {
+
+                paint.color = color.withValues(
+                  alpha: 0.15 + i * 0.055
+                );
+
+                paint.strokeWidth = i == 4 ? 2 : 1;
+
+                canvas.drawCircle(
+                  center,
+                  radius * (0.40 + i * 0.085),
+                  paint,
+                );
+              }
+
+              for (int i = 0; i < 120; i++) {
+
+                final a = i * math.pi / 60 + angle;
+
+                final direction = Offset(
+                  math.cos(a),
+                  math.sin(a),
+                );
+
+                paint.color = color.withValues(
+                  alpha: i % 5 == 0 ? 0.9 : 0.35
+                );
+
+                paint.strokeWidth = i % 5 == 0 ? 2 : 1;
+
+                canvas.drawLine(
+                  center + direction * radius * 0.93,
+                  center + direction * radius *
+                      (i % 5 == 0 ? 0.99 : 0.96),
+                  paint,
+                );
+              }
+
+              for (int ring = 0; ring < 3; ring++) {
+
+                for (int i = 0; i < 8; i++) {
+
+                  final r = radius * (0.55 + ring * 0.13);
+
+                  paint.color = color.withValues(
+                    alpha: ring == 1 ? 0.9 : 0.65
+                  );
+
+                  paint.strokeWidth = ring == 1 ? 5 : 3;
+
+                  canvas.drawArc(
+
+                    Rect.fromCircle(
+                      center: center,
+                      radius: r,
+                    ),
+
+                    i * math.pi / 4
+                        + angle * (ring.isEven ? 1 : -2),
+
+                    math.pi / 6,
+
+                    false,
+
+                    paint,
+                  );
+                }
+              }
+
+              final coreRadius = radius *
+                  (0.30 + pulse * (active ? 0.09 : 0.025));
+
+              final corePaint = Paint()
+
+                ..shader = RadialGradient(
+
+                  colors: [
+                    Colors.white.withValues(alpha: 0.8),
+                    color.withValues(alpha: 0.85),
+                    color.withValues(alpha: 0.12)
+                  ],
+
+                ).createShader(
+                  Rect.fromCircle(
+                    center: center,
+                    radius: coreRadius,
+                  ),
+                );
+
+              canvas.drawCircle(
+                center,
+                coreRadius,
+                corePaint,
+              );
+
+              paint.color = color;
+              paint.strokeWidth = 2.5;
+
+              canvas.drawCircle(
+                center,
+                coreRadius,
+                paint,
+              );
+
+              final triangle = Path();
+
+              for (int i = 0; i < 3; i++) {
+
+                final a = math.pi / 2 + i * 2 * math.pi / 3;
+
+                final point = center + Offset(
+                  math.cos(a),
+                  math.sin(a),
+                ) * radius * 0.235;
+
+                if (i == 0) {
+                  triangle.moveTo(point.dx, point.dy);
+                } else {
+                  triangle.lineTo(point.dx, point.dy);
+                }
+              }
+
+              triangle.close();
+
+              paint.color = Colors.white;
+              paint.strokeWidth = 3;
+
+              canvas.drawPath(triangle, paint);
+            }
+
+            @override
+            bool shouldRepaint(
+              covariant ReactorPainter oldDelegate
+            ) {
+              return true;
+            }
+          }
+          DART
+
+      - name: Create main NEXUS application
+        shell: bash
+        run: |
+          cat > nexus/lib/main.dart <<'DART'
+          import 'dart:async';
+          import 'dart:io';
+          import 'dart:typed_data';
+
+          import 'package:flutter/material.dart';
+          import 'package:flutter/services.dart';
+
+          import 'package:image_picker/image_picker.dart';
+
+          import 'package:shared_preferences/shared_preferences.dart';
+
+          import 'package:url_launcher/url_launcher.dart';
+
+          import 'brain.dart';
+          import 'reactor.dart';
+
+          void main() async {
+
+            WidgetsFlutterBinding.ensureInitialized();
+
+            final preferences =
+                await SharedPreferences.getInstance();
+
+            runApp(Nexus(preferences));
+          }
+
+          const background = Color(0xFF030D16);
+          const panel = Color(0xFF091F2D);
+          const white = Color(0xFFE1F6FF);
+
+          class Nexus extends StatefulWidget {
+
+            final SharedPreferences preferences;
+
+            const Nexus(
+              this.preferences, {
+              super.key,
+            });
+
+            @override
+            State<Nexus> createState() => _NexusState();
+          }
+
+          class _NexusState extends State<Nexus> {
+
+            static const voiceChannel =
+                MethodChannel('jarvis/offline');
+
+            final api = TextEditingController();
+            final model = TextEditingController();
+            final owner = TextEditingController();
+            final city = TextEditingController();
+            final input = TextEditingController();
+            final searchInput = TextEditingController();
+            final photoQuestion = TextEditingController();
+
+            final chatScroll = ScrollController();
+
+            final picker = ImagePicker();
+
+            final colors = const [
+              Color(0xFF29DFFF),
+              Color(0xFFFF465D),
+              Color(0xFFB276FF),
+              Color(0xFF43FF99),
+              Color(0xFFFFB24A),
+              Color(0xFFFF72C8),
+              Color(0xFFFFFFFF),
+            ];
+
+            final personalities = [
+              'Джарвис',
+              'Друг',
+              'Учитель',
+              'Программист',
+              'Аналитик',
+              'Строгий',
+              'Мотиватор',
+            ];
+
+            final pages = const [
+              'Главная',
+              'Чат',
+              'Зрение',
+              'Дела',
+              'Ещё',
+              'Память',
+              'Интернет',
+              'Питомец',
+              'Настройки',
+              'Погода',
+              'Мои устройства',
+            ];
+
+            final icons = const [
+              Icons.home_outlined,
+              Icons.chat_outlined,
+              Icons.visibility_outlined,
+              Icons.task_alt,
+              Icons.grid_view_rounded,
+              Icons.psychology_outlined,
+              Icons.public,
+              Icons.pets,
+              Icons.settings_outlined,
+              Icons.cloud_outlined,
+              Icons.devices,
+            ];
+
+            late SharedPreferences prefs;
+
+            int page = 0;
+            int selectedColor = 0;
+
+            int hunger = 75;
+            int energy = 80;
+            int happiness = 85;
+            int xp = 0;
+
+            bool thinking = false;
+            bool listening = false;
+            bool privateMode = false;
+
+            String character = 'Джарвис';
+
+            String weatherText = 'Погода ещё не загружена';
+
+            bool loadingWeather = false;
+
+            String status = 'Системы готовы';
+
+            String visionAnswer =
+                'Выберите фотографию или сделайте снимок.';
+
+            String imageMime = 'image/jpeg';
+
+            Uint8List? photo;
+
+            List<String> notes = [];
+            List<String> tasks = [];
+
+            List<Map<String, String>> messages = [];
+            List<Map<String, String>> contextHistory = [];
+
+            Color get accent => colors[selectedColor];
+
+            @override
+            void initState() {
+
+              super.initState();
+
+              prefs = widget.preferences;
+
+              owner.text = prefs.getString('owner') ?? 'сэр';
+
+              model.text = prefs.getString('model')
+                  ?? 'gemini-2.5-flash';
+
+              city.text = prefs.getString('city') ?? '';
+
+              selectedColor = (prefs.getInt('color') ?? 0)
+                  .clamp(0, colors.length - 1)
+                  .toInt();
+
+              character =
+                  prefs.getString('character') ?? 'Джарвис';
+
+              if (!personalities.contains(character)) {
+                character = 'Джарвис';
+              }
+
+              notes = prefs.getStringList('notes') ?? [];
+
+              tasks = prefs.getStringList('tasks') ?? [];
+
+              hunger = prefs.getInt('hunger') ?? 75;
+              energy = prefs.getInt('energy') ?? 80;
+              happiness = prefs.getInt('happiness') ?? 85;
+              xp = prefs.getInt('xp') ?? 0;
+
+              voiceChannel.setMethodCallHandler((call) async {
+
+                if (!mounted) return;
+
+                if (call.method == 'speech') {
+
+                  final text = call.arguments.toString();
+
+                  setState(() {
+
+                    listening = false;
+
+                    input.text = text;
+
+                    status = 'Распознано: $text';
+
+                    page = 1;
+                  });
+
+                  await process(text, fromVoice: true);
+                }
+
+                if (call.method == 'status') {
+
+                  setState(() {
+                    status = call.arguments.toString();
+                  });
+                }
+
+                if (call.method == 'stopped') {
+
+                  setState(() {
+                    listening = false;
+                  });
+                }
+              });
+            }
+
+            @override
+            void dispose() {
+
+              voiceChannel.setMethodCallHandler(null);
+
+              api.dispose();
+              model.dispose();
+              owner.dispose();
+              city.dispose();
+              input.dispose();
+              searchInput.dispose();
+              photoQuestion.dispose();
+              chatScroll.dispose();
+
+              super.dispose();
+            }
+
+            void switchPage(int value) {
+
+              setState(() {
+                page = value;
+              });
+            }
+
+            void notify(String text) {
+
+              if (!mounted) return;
+
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(content: Text(text))
+                );
+            }
+
+            Future<void> saveSettings() async {
+
+              if (owner.text.trim().isEmpty) {
+                owner.text = 'сэр';
+              }
+
+              await prefs.setString('owner', owner.text.trim());
+              await prefs.setString('model', model.text.trim());
+              await prefs.setString('city', city.text.trim());
+              await prefs.setString('character', character);
+              await prefs.setInt('color', selectedColor);
+
+              if (!mounted) return;
+
+              setState(() {});
+
+              notify(
+                'Настройки сохранены. API-ключ остаётся в памяти сеанса.'
+              );
+            }
+
+            Future<void> savePet() async {
+
+              await prefs.setInt('hunger', hunger);
+              await prefs.setInt('energy', energy);
+              await prefs.setInt('happiness', happiness);
+              await prefs.setInt('xp', xp);
+            }
+
+            void addMessage(String role, String text) {
+
+              if (!mounted) return;
+
+              setState(() {
+                messages.add({
+                  'role': role,
+                  'text': text,
+                });
+              });
+
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+
+                if (chatScroll.hasClients) {
+
+                  chatScroll.animateTo(
+                    chatScroll.position.maxScrollExtent,
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                  );
+                }
+              });
+            }
+
+            Future<void> voice() async {
+
+              if (!Platform.isAndroid) {
+
+                notify(
+                  'Автономный голос Windows будет добавлен отдельно.'
+                );
+
+                return;
+              }
+
+              try {
+
+                if (listening) {
+
+                  await voiceChannel.invokeMethod('stop');
+
+                  if (!mounted) return;
+
+                  setState(() {
+                    listening = false;
+                    status = 'Микрофон выключен';
+                  });
+
+                  return;
+                }
+
+                setState(() {
+                  listening = true;
+                  status = 'Подготовка автономного слуха...';
+                });
+
+                await voiceChannel.invokeMethod('start');
+
+              } catch (e) {
+
+                if (!mounted) return;
+
+                setState(() {
+
+                  listening = false;
+
+                  status = 'Не удалось активировать микрофон';
+                });
+
+                notify(e.toString());
+              }
+            }
+
+            Future<void> openSearch(
+              String service,
+              String query,
+            ) async {
+
+              if (query.trim().isEmpty) {
+
+                notify('Введите поисковый запрос.');
+
+                return;
+              }
+
+              final encoded = Uri.encodeComponent(query.trim());
+
+              final addresses = {
+
+                'Google':
+                  'https://www.google.com/search?q=$encoded',
+
+                'Яндекс':
+                  'https://yandex.ru/search/?text=$encoded',
+
+                'YouTube':
+                  'https://www.youtube.com/results?search_query=$encoded',
+
+                'Wikipedia':
+                  'https://ru.wikipedia.org/wiki/Special:Search?search=$encoded',
+
+                'Картинки':
+                  'https://www.google.com/search?tbm=isch&q=$encoded',
+
+                'Карты':
+                  'https://www.google.com/maps/search/?api=1&query=$encoded',
+
+                'GitHub':
+                  'https://github.com/search?q=$encoded',
+
+                'Ozon':
+                  'https://www.ozon.ru/search/?text=$encoded',
+
+                'Wildberries':
+                  'https://www.wildberries.ru/catalog/0/search.aspx?search=$encoded',
+              };
+
+              try {
+
+                final address =
+                    addresses[service] ?? addresses['Google']!;
+
+                final opened = await launchUrl(
+                  Uri.parse(address),
+                  mode: LaunchMode.externalApplication,
+                );
+
+                if (!opened) {
+                  notify('Не удалось открыть браузер.');
+                }
+
+              } catch (e) {
+
+                notify('Поисковый сервис недоступен.');
+              }
+            }
+
+            Future<void> getWeather() async {
+
+              if (loadingWeather) return;
+
+              setState(() {
+                loadingWeather = true;
+                weatherText = 'Получаю актуальную погоду...';
+              });
+
+              final answer =
+                  await NexusBrain.weather(city.text);
+
+              if (!mounted) return;
+
+              setState(() {
+                weatherText = answer;
+                loadingWeather = false;
+              });
+            }
+
+            Future<void> process(
+              String original, {
+              bool fromVoice = false,
+            }) async {
+
+              if (thinking) return;
+
+              final text = original.trim();
+
+              if (text.isEmpty) return;
+
+              final command = text
+                  .toLowerCase()
+                  .replaceFirst(
+                    RegExp(r'^(джарвис|джервис|жарвис)[, ]*'),
+                    '',
+                  )
+                  .trim();
+
+              input.clear();
+
+              addMessage('user', text);
+
+              final now = DateTime.now();
+
+              if (command == 'привет' || command.isEmpty) {
+
+                addMessage(
+                  'model',
+                  'Здравствуйте, ${owner.text}. '
+                  'Все основные системы готовы.',
+                );
+
+                return;
+              }
+
+              if (command == 'сколько времени' ||
+                  command == 'который час' ||
+                  command == 'время') {
+
+                addMessage(
+                  'model',
+                  'Сейчас ${clock(now)}.',
+                );
+
+                return;
+              }
+
+              if (command == 'какая сегодня дата' ||
+                  command == 'какой сегодня день' ||
+                  command == 'дата') {
+
+                addMessage('model', dateText(now));
+
+                return;
+              }
+
+              if (command.startsWith('запомни ')) {
+
+                final note = command.substring(8).trim();
+
+                if (note.isNotEmpty) {
+
+                  setState(() {
+                    notes.add(note);
+                  });
+
+                  await prefs.setStringList('notes', notes);
+
+                  addMessage('model', 'Запомнил, ${owner.text}.');
+                }
+
+                return;
+              }
+
+              if (command.startsWith('добавь задачу ')) {
+
+                final task = command
+                    .replaceFirst('добавь задачу ', '')
+                    .trim();
+
+                if (task.isNotEmpty) {
+
+                  setState(() {
+                    tasks.add(task);
+                  });
+
+                  await prefs.setStringList('tasks', tasks);
+
+                  addMessage('model', 'Задача добавлена.');
+                }
+
+                return;
+              }
+
+              if (command == 'мои задачи' ||
+                  command == 'мои дела') {
+
+                addMessage(
+                  'model',
+                  tasks.isEmpty
+                      ? 'У вас пока нет задач.'
+                      : tasks.join('\n'),
+                );
+
+                return;
+              }
+
+              if (command == 'мои заметки' ||
+                  command == 'что ты помнишь') {
+
+                addMessage(
+                  'model',
+                  notes.isEmpty
+                      ? 'Память пока пуста.'
+                      : notes.join('\n'),
+                );
+
+                return;
+              }
+
+              if (command.startsWith('найди ') ||
+                  command.startsWith('загугли ')) {
+
+                final query = command.replaceFirst(
+                  RegExp(r'^(найди в интернете|найди|загугли)\s*'),
+                  '',
+                );
+
+                await openSearch('Google', query);
+
+                return;
+              }
+
+              if (command == 'погода' ||
+                  command == 'какая погода') {
+
+                await getWeather();
+
+                addMessage('model', weatherText);
+
+                return;
+              }
+
+              if (command == 'открой камеру') {
+
+                switchPage(2);
+
+                if (Platform.isAndroid) {
+                  await pickPhoto(ImageSource.camera);
+                }
+
+                return;
+              }
+
+              if (command == 'открой память') {
+                switchPage(5);
+                return;
+              }
+
+              if (command == 'открой настройки') {
+                switchPage(8);
+                return;
+              }
+
+              if (command == 'открой питомца') {
+                switchPage(7);
+                return;
+              }
+
+              if (api.text.trim().isEmpty) {
+
+                addMessage(
+                  'model',
+                  'Для свободного общения подключите Gemini '
+                  'в разделе «Ещё → Настройки». '
+                  'Локальные команды доступны без ключа.',
+                );
+
+                return;
+              }
+
+              if (fromVoice) {
+
+                final yes = await confirm(
+                  'Облачный запрос',
+                  'Передать распознанный текст в Gemini?\n\n$text',
+                );
+
+                if (!yes || !mounted) return;
+              }
+
+              setState(() {
+                thinking = true;
+                status = 'Анализирую запрос...';
+              });
+
+              final reply = await NexusBrain.ask(
+                question: text,
+                key: api.text,
+                model: model.text,
+                owner: owner.text,
+                character: character,
+                history: privateMode
+                    ? []
+                    : List.of(contextHistory),
+              );
+
+              if (!mounted) return;
+
+              if (!privateMode) {
+
+                contextHistory.add({
+                  'role': 'user',
+                  'text': text,
+                });
+
+                contextHistory.add({
+                  'role': 'model',
+                  'text': reply,
+                });
+
+                while (contextHistory.length > 20) {
+                  contextHistory.removeRange(0, 2);
+                }
+              }
+
+              setState(() {
+                thinking = false;
+                status = 'Системы готовы';
+              });
+
+              addMessage('model', reply);
+            }
+
+            Future<bool> confirm(
+              String title,
+              String description,
+            ) async {
+
+              return await showDialog<bool>(
+
+                context: context,
+
+                builder: (dialogContext) => AlertDialog(
+
+                  backgroundColor: panel,
+
+                  title: Text(title),
+
+                  content: SingleChildScrollView(
+                    child: Text(description),
+                  ),
+
+                  actions: [
+
+                    TextButton(
+                      onPressed: () =>
+                          Navigator.pop(dialogContext, false),
+                      child: const Text('Отмена'),
+                    ),
+
+                    FilledButton(
+                      onPressed: () =>
+                          Navigator.pop(dialogContext, true),
+                      child: const Text('Подтвердить'),
+                    ),
+                  ],
+                ),
+              ) ?? false;
+            }
+
+            Future<void> pickPhoto(ImageSource source) async {
+
+              try {
+
+                final selected = await picker.pickImage(
+                  source: source,
+                  maxWidth: 2048,
+                  maxHeight: 2048,
+                  imageQuality: 88,
+                );
+
+                if (selected == null) return;
+
+                if (await selected.length() > 12 * 1024 * 1024) {
+
+                  notify('Изображение больше 12 МБ.');
+
+                  return;
+                }
+
+                final data = await selected.readAsBytes();
+
+                String mime = 'image/jpeg';
+
+                if (data.length > 4 &&
+                    data[0] == 137 &&
+                    data[1] == 80) {
+
+                  mime = 'image/png';
+
+                } else if (data.length > 12 &&
+                    String.fromCharCodes(
+                      data.sublist(8, 12)
+                    ) == 'WEBP') {
+
+                  mime = 'image/webp';
+
+                } else if (data.length < 2 ||
+                           data[0] != 255 ||
+                           data[1] != 216) {
+
+                  notify('Выберите JPEG, PNG или WEBP.');
+
+                  return;
+                }
+
+                if (!mounted) return;
+
+                setState(() {
+
+                  photo = data;
+
+                  imageMime = mime;
+
+                  visionAnswer =
+                      'Фотография загружена. '
+                      'Ожидаю ваших указаний, ${owner.text}.';
+                });
+
+              } catch (e) {
+
+                notify('Не удалось открыть изображение.');
+              }
+            }
+
+            Future<void> analyze(String prompt) async {
+
+              if (thinking) return;
+
+              final selected = photo;
+
+              if (selected == null) {
+
+                notify('Сначала выберите фотографию.');
+
+                return;
+              }
+
+              if (prompt.trim().isEmpty) {
+
+                notify('Введите вопрос.');
+
+                return;
+              }
+
+              if (api.text.trim().isEmpty) {
+
+                notify('Подключите Gemini в настройках.');
+
+                return;
+              }
+
+              final yes = await confirm(
+                'JARVIS VISION',
+                'Отправить выбранное изображение и вопрос '
+                'в Google Gemini для анализа?',
+              );
+
+              if (!yes || !mounted) return;
+
+              setState(() {
+
+                thinking = true;
+
+                visionAnswer = 'Анализирую изображение...';
+              });
+
+              final result = await NexusBrain.ask(
+
+                question: prompt,
+                key: api.text,
+                model: model.text,
+                owner: owner.text,
+                character: character,
+                history: [],
+                image: selected,
+                mime: imageMime,
+              );
+
+              if (!mounted) return;
+
+              setState(() {
+
+                visionAnswer = result;
+
+                thinking = false;
+              });
+            }
+
+            String two(int n) => n.toString().padLeft(2, '0');
+
+            String clock(DateTime d) {
+
+              return '${two(d.hour)}:${two(d.minute)}:${two(d.second)}';
+            }
+
+            String dateText(DateTime d) {
+
+              const days = [
+                'Понедельник',
+                'Вторник',
+                'Среда',
+                'Четверг',
+                'Пятница',
+                'Суббота',
+                'Воскресенье',
+              ];
+
+              const months = [
+                'января',
+                'февраля',
+                'марта',
+                'апреля',
+                'мая',
+                'июня',
+                'июля',
+                'августа',
+                'сентября',
+                'октября',
+                'ноября',
+                'декабря',
+              ];
+
+              return '${days[d.weekday - 1]}, '
+                  '${d.day} ${months[d.month - 1]} ${d.year}';
+            }
+
+            String greeting() {
+
+              final h = DateTime.now().hour;
+
+              if (h < 5) return 'Доброй ночи';
+              if (h < 12) return 'Доброе утро';
+              if (h < 18) return 'Добрый день';
+
+              return 'Добрый вечер';
+            }
+
+            Widget card(Widget child) {
+
+              return Container(
+
+                width: double.infinity,
+
+                margin: const EdgeInsets.symmetric(vertical: 7),
+
+                padding: const EdgeInsets.all(16),
+
+                decoration: BoxDecoration(
+
+                  color: panel,
+
+                  borderRadius: BorderRadius.circular(19),
+
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.25),
+                  ),
+                ),
+
+                child: child,
+              );
+            }
+
+            Widget title(String text) {
+
+              return Padding(
+
+                padding: const EdgeInsets.symmetric(vertical: 12),
+
+                child: Text(
+
+                  text,
+
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                    color: accent,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              );
+            }
+
+            Widget button(
+              String text,
+              IconData icon,
+              VoidCallback action, {
+              bool primary = false,
+            }) {
+
+              return Padding(
+
+                padding: const EdgeInsets.symmetric(vertical: 5),
+
+                child: SizedBox(
+
+                  width: double.infinity,
+
+                  child: FilledButton.icon(
+
+                    onPressed: action,
+
+                    style: FilledButton.styleFrom(
+
+                      backgroundColor: primary ? accent : panel,
+
+                      foregroundColor: primary
+                          ? background
+                          : accent,
+
+                      minimumSize: const Size(0, 53),
+
+                      side: BorderSide(
+                        color: accent.withValues(alpha: 0.45)
+                      ),
+
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 13,
+                      ),
+
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+
+                    icon: Icon(icon, size: 20),
+
+                    label: Text(
+                      text,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            Widget field(
+              TextEditingController controller,
+              String hint, {
+              bool secret = false,
+              ValueChanged<String>? submitted,
+            }) {
+
+              return Padding(
+
+                padding: const EdgeInsets.symmetric(vertical: 7),
+
+                child: TextField(
+
+                  controller: controller,
+
+                  obscureText: secret,
+
+                  onSubmitted: submitted,
+
+                  style: const TextStyle(color: white),
+
+                  decoration: InputDecoration(
+
+                    labelText: hint,
+
+                    filled: true,
+
+                    fillColor: panel,
+
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15)
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            Widget pair(Widget a, Widget b) {
+
+              return Row(
+
+                children: [
+
+                  Expanded(child: a),
+
+                  const SizedBox(width: 10),
+
+                  Expanded(child: b),
+                ],
+              );
+            }
+
+            Widget home() {
+
+              final activeColor = listening
+                  ? const Color(0xFF43FF99)
+                  : thinking
+                    ? const Color(0xFFB276FF)
+                    : accent;
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  StreamBuilder<int>(
+
+                    stream: Stream.periodic(
+                      const Duration(seconds: 1),
+                      (n) => n,
+                    ),
+
+                    builder: (context, snapshot) {
+
+                      final now = DateTime.now();
+
+                      return Column(
+
+                        children: [
+
+                          Text(
+
+                            clock(now),
+
+                            style: const TextStyle(
+                              fontSize: 45,
+                              fontWeight: FontWeight.w300,
+                              letterSpacing: 3,
+                            ),
+                          ),
+
+                          Text(
+
+                            dateText(now),
+
+                            style: TextStyle(
+                              color: accent.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Center(
+
+                    child: GestureDetector(
+
+                      onTap: voice,
+
+                      child: ArcReactor(
+                        color: activeColor,
+                        active: listening || thinking,
+                        size: MediaQuery.sizeOf(context).width > 800
+                            ? 300
+                            : 235,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Text(
+
+                    '${greeting()}, ${owner.text}.',
+
+                    textAlign: TextAlign.center,
+
+                    style: const TextStyle(
+                      fontSize: 23,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  Text(
+
+                    status,
+
+                    textAlign: TextAlign.center,
+
+                    style: TextStyle(
+                      color: activeColor,
+                    ),
+                  ),
+
+                  const SizedBox(height: 15),
+
+                  button(
+
+                    listening
+                        ? 'ОСТАНОВИТЬ МИКРОФОН'
+                        : Platform.isAndroid
+                            ? 'НАЖМИ И ГОВОРИ'
+                            : 'ОТКРЫТЬ ЧАТ',
+
+                    listening ? Icons.stop : Icons.mic,
+
+                    Platform.isAndroid
+                        ? voice
+                        : () => switchPage(1),
+
+                    primary: true,
+                  ),
+
+                  pair(
+
+                    button(
+                      'Интернет',
+                      Icons.public,
+                      () => switchPage(6),
+                    ),
+
+                    button(
+                      'Зрение',
+                      Icons.camera_alt_outlined,
+                      () => switchPage(2),
+                    ),
+                  ),
+
+                  pair(
+
+                    button(
+                      'Мой ПК',
+                      Icons.computer,
+                      () => switchPage(10),
+                    ),
+
+                    button(
+                      'Память',
+                      Icons.psychology,
+                      () => switchPage(5),
+                    ),
+                  ),
+
+                  pair(
+
+                    button(
+                      'Погода',
+                      Icons.cloud,
+                      () => switchPage(9),
+                    ),
+
+                    button(
+                      'Питомец',
+                      Icons.pets,
+                      () => switchPage(7),
+                    ),
+                  ),
+
+                  card(
+
+                    Column(
+
+                      crossAxisAlignment: CrossAxisAlignment.start,
+
+                      children: [
+
+                        title('БРИФИНГ'),
+
+                        Text('Активных задач: ${tasks.length}'),
+
+                        Text('Записей в памяти: ${notes.length}'),
+
+                        const SizedBox(height: 8),
+
+                        Text(weatherText),
+
+                        if (city.text.trim().isNotEmpty)
+
+                          TextButton(
+
+                            onPressed: getWeather,
+
+                            child: const Text('Обновить погоду'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget chat() {
+
+              return Column(
+
+                children: [
+
+                  Padding(
+
+                    padding: const EdgeInsets.all(12),
+
+                    child: Row(
+
+                      children: [
+
+                        Expanded(
+
+                          child: Text(
+                            privateMode
+                                ? 'Без контекста'
+                                : 'NEXUS AI',
+                            style: TextStyle(color: accent),
+                          ),
+                        ),
+
+                        IconButton(
+
+                          icon: const Icon(Icons.delete_outline),
+
+                          onPressed: () {
+
+                            setState(() {
+                              messages.clear();
+                              contextHistory.clear();
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  Expanded(
+
+                    child: messages.isEmpty
+
+                      ? Center(
+
+                          child: Padding(
+
+                            padding: const EdgeInsets.all(25),
+
+                            child: Text(
+
+                              'Слушаю вас, ${owner.text}.\n\n'
+                              'Попробуйте:\n'
+                              '«Сколько времени»\n'
+                              '«Запомни купить молоко»\n'
+                              '«Найди последние новости»',
+
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+
+                      : ListView.builder(
+
+                          controller: chatScroll,
+
+                          padding: const EdgeInsets.all(14),
+
+                          itemCount: messages.length,
+
+                          itemBuilder: (context, index) {
+
+                            final item = messages[index];
+
+                            final user = item['role'] == 'user';
+
+                            return Align(
+
+                              alignment: user
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+
+                              child: Container(
+
+                                constraints: BoxConstraints(
+
+                                  maxWidth:
+                                      MediaQuery.sizeOf(context).width
+                                      * 0.75,
+                                ),
+
+                                margin: const EdgeInsets.only(
+                                  bottom: 12,
+                                ),
+
+                                padding: const EdgeInsets.all(15),
+
+                                decoration: BoxDecoration(
+
+                                  color: user
+                                      ? accent.withValues(alpha: 0.17)
+                                      : panel,
+
+                                  borderRadius:
+                                      BorderRadius.circular(18),
+                                ),
+
+                                child: SelectableText(
+                                  item['text'] ?? '',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                  ),
+
+                  if (thinking)
+
+                    LinearProgressIndicator(color: accent),
+
+                  Padding(
+
+                    padding: const EdgeInsets.all(12),
+
+                    child: Row(
+
+                      children: [
+
+                        if (Platform.isAndroid)
+
+                          IconButton(
+                            icon: Icon(
+                              listening ? Icons.stop : Icons.mic,
+                              color: accent,
+                            ),
+                            onPressed: voice,
+                          ),
+
+                        Expanded(
+
+                          child: field(
+                            input,
+                            'Сообщение...',
+                            submitted: (value) => process(value),
+                          ),
+                        ),
+
+                        IconButton(
+
+                          onPressed: thinking
+                              ? null
+                              : () => process(input.text),
+
+                          icon: Icon(
+                            Icons.send,
+                            color: accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget vision() {
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  title('JARVIS VISION'),
+
+                  Container(
+
+                    height: 260,
+
+                    decoration: BoxDecoration(
+
+                      color: panel,
+
+                      borderRadius: BorderRadius.circular(20),
+
+                      border: Border.all(color: accent),
+                    ),
+
+                    clipBehavior: Clip.antiAlias,
+
+                    child: photo == null
+
+                      ? Icon(
+                          Icons.document_scanner_outlined,
+                          color: accent,
+                          size: 90,
+                        )
+
+                      : Image.memory(
+                          photo!,
+                          fit: BoxFit.contain,
+                          cacheWidth: 1200,
+                          errorBuilder: (_, __, ___) =>
+                              const Center(
+                                child: Text('Ошибка изображения'),
+                              ),
+                        ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  if (Platform.isAndroid)
+
+                    button(
+                      'Сделать фотографию',
+                      Icons.camera_alt,
+                      () => pickPhoto(ImageSource.camera),
+                    ),
+
+                  button(
+                    'Выбрать изображение',
+                    Icons.photo_library,
+                    () => pickPhoto(ImageSource.gallery),
+                  ),
+
+                  title('РЕЖИМ УЧЁБЫ'),
+
+                  button(
+                    'Решить все задания',
+                    Icons.school,
+                    () => analyze(
+                      'Реши все читаемые задания по порядку. '
+                      'Покажи номера, формулы и понятные решения.',
+                    ),
+                    primary: true,
+                  ),
+
+                  button(
+                    'Только ответы',
+                    Icons.checklist,
+                    () => analyze(
+                      'Реши задания. Выведи только номера и ответы.',
+                    ),
+                  ),
+
+                  button(
+                    'Объяснить простыми словами',
+                    Icons.lightbulb_outline,
+                    () => analyze(
+                      'Объясни содержание и решение простыми словами.',
+                    ),
+                  ),
+
+                  button(
+                    'Распознать текст',
+                    Icons.text_fields,
+                    () => analyze(
+                      'Перепиши весь читаемый текст без изменений.',
+                    ),
+                  ),
+
+                  button(
+                    'Перевести на русский',
+                    Icons.translate,
+                    () => analyze(
+                      'Переведи весь читаемый текст на русский язык.',
+                    ),
+                  ),
+
+                  button(
+                    'Определить предмет',
+                    Icons.image_search,
+                    () => analyze(
+                      'Опиши предметы на изображении. '
+                      'Укажи степень уверенности определения.',
+                    ),
+                  ),
+
+                  button(
+                    'Объяснить ошибку',
+                    Icons.bug_report_outlined,
+                    () => analyze(
+                      'Найди видимую ошибку на скриншоте '
+                      'и объясни, как её исправить.',
+                    ),
+                  ),
+
+                  field(
+                    photoQuestion,
+                    'Свой вопрос по фотографии',
+                  ),
+
+                  button(
+                    'Задать вопрос',
+                    Icons.send,
+                    () => analyze(photoQuestion.text),
+                  ),
+
+                  if (thinking)
+                    LinearProgressIndicator(color: accent),
+
+                  card(
+                    SelectableText(visionAnswer),
+                  ),
+
+                  button(
+                    'Скопировать результат',
+                    Icons.copy,
+                    () async {
+
+                      await Clipboard.setData(
+                        ClipboardData(text: visionAnswer),
+                      );
+
+                      notify('Скопировано.');
+                    },
+                  ),
+
+                  button(
+                    'Сохранить в память',
+                    Icons.save_outlined,
+                    () async {
+
+                      setState(() {
+                        notes.add(visionAnswer);
+                      });
+
+                      await prefs.setStringList('notes', notes);
+
+                      notify('Сохранено в памяти.');
+                    },
+                  ),
+
+                  button(
+                    'Очистить фотографию',
+                    Icons.delete_outline,
+                    () {
+
+                      setState(() {
+
+                        photo = null;
+
+                        visionAnswer = 'Выберите фотографию.';
+                      });
+                    },
+                  ),
+                ],
+              );
+            }
+
+            Future<void> editRecord(
+              bool isTask, {
+              int? index,
+            }) async {
+
+              final list = isTask ? tasks : notes;
+
+              final editor = TextEditingController(
+                text: index == null ? '' : list[index],
+              );
+
+              final result = await showDialog<String>(
+
+                context: context,
+
+                builder: (dialogContext) {
+
+                  return AlertDialog(
+
+                    backgroundColor: panel,
+
+                    title: Text(
+                      isTask ? 'Задача' : 'Запись памяти',
+                    ),
+
+                    content: TextField(
+
+                      autofocus: true,
+
+                      controller: editor,
+
+                      maxLines: 6,
+
+                      minLines: 2,
+                    ),
+
+                    actions: [
+
+                      TextButton(
+
+                        onPressed: () =>
+                            Navigator.pop(dialogContext),
+
+                        child: const Text('Отмена'),
+                      ),
+
+                      FilledButton(
+
+                        onPressed: () => Navigator.pop(
+                          dialogContext,
+                          editor.text.trim(),
+                        ),
+
+                        child: const Text('Сохранить'),
+                      ),
+                    ],
+                  );
+                },
+              );
+
+              if (result == null ||
+                  result.isEmpty ||
+                  !mounted) return;
+
+              setState(() {
+
+                if (index == null) {
+                  list.add(result);
+                } else {
+                  list[index] = result;
+                }
+              });
+
+              await prefs.setStringList(
+                isTask ? 'tasks' : 'notes',
+                list,
+              );
+            }
+
+            Widget records(bool isTask) {
+
+              final list = isTask ? tasks : notes;
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  title(isTask ? 'МОИ ДЕЛА' : 'БАНК ПАМЯТИ'),
+
+                  button(
+
+                    isTask ? 'Добавить задачу' : 'Добавить запись',
+
+                    Icons.add,
+
+                    () => editRecord(isTask),
+
+                    primary: true,
+                  ),
+
+                  if (list.isEmpty)
+
+                    card(
+                      Text(
+                        isTask
+                            ? 'У вас пока нет активных задач.'
+                            : 'Память пока пуста.',
+                      ),
+                    ),
+
+                  for (int i = 0; i < list.length; i++)
+
+                    card(
+
+                      Column(
+
+                        crossAxisAlignment: CrossAxisAlignment.start,
+
+                        children: [
+
+                          SelectableText(list[i]),
+
+                          Row(
+
+                            mainAxisAlignment: MainAxisAlignment.end,
+
+                            children: [
+
+                              IconButton(
+
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  color: accent,
+                                ),
+
+                                onPressed: () =>
+                                    editRecord(isTask, index: i),
+                              ),
+
+                              IconButton(
+
+                                icon: Icon(
+
+                                  isTask
+                                      ? Icons.check_circle_outline
+                                      : Icons.delete_outline,
+
+                                  color: isTask
+                                      ? Colors.greenAccent
+                                      : Colors.redAccent,
+                                ),
+
+                                onPressed: () async {
+
+                                  final yes = await confirm(
+
+                                    isTask
+                                        ? 'Выполнить задачу?'
+                                        : 'Удалить запись?',
+
+                                    list[i],
+                                  );
+
+                                  if (!yes || !mounted) return;
+
+                                  setState(() {
+
+                                    list.removeAt(i);
+
+                                    if (isTask) {
+                                      xp += 10;
+                                    }
+                                  });
+
+                                  await prefs.setStringList(
+                                    isTask ? 'tasks' : 'notes',
+                                    list,
+                                  );
+
+                                  await savePet();
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            }
+
+            Widget internet() {
+
+              final services = {
+
+                'Google': Icons.search,
+                'Яндекс': Icons.travel_explore,
+                'YouTube': Icons.play_circle_outline,
+                'Wikipedia': Icons.menu_book,
+                'Картинки': Icons.image_outlined,
+                'Карты': Icons.map_outlined,
+                'GitHub': Icons.code,
+                'Ozon': Icons.shopping_cart_outlined,
+                'Wildberries': Icons.shopping_bag_outlined,
+              };
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  title('NEXUS INTERNET'),
+
+                  field(
+                    searchInput,
+                    'Что найти, сэр?',
+                    submitted: (value) =>
+                        openSearch('Google', value),
+                  ),
+
+                  for (final service in services.entries)
+
+                    button(
+
+                      service.key,
+
+                      service.value,
+
+                      () => openSearch(
+                        service.key,
+                        searchInput.text,
+                      ),
+                    ),
+
+                  card(
+
+                    const Text(
+                      'Поиск открывает результаты в браузере. '
+                      'Для свободного общения используйте вкладку «Чат».',
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget indicator(
+              String label,
+              int value,
+              Color color,
+            ) {
+
+              return Padding(
+
+                padding: const EdgeInsets.symmetric(vertical: 10),
+
+                child: Column(
+
+                  crossAxisAlignment: CrossAxisAlignment.start,
+
+                  children: [
+
+                    Text('$label: $value%'),
+
+                    const SizedBox(height: 7),
+
+                    LinearProgressIndicator(
+
+                      value: value / 100,
+
+                      color: color,
+
+                      minHeight: 9,
+
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            Widget pet() {
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  title('NEXUS PET'),
+
+                  const SizedBox(height: 20),
+
+                  Icon(
+
+                    happiness > 40
+                        ? Icons.smart_toy_outlined
+                        : Icons.sentiment_dissatisfied,
+
+                    color: accent,
+
+                    size: 145,
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  Text(
+
+                    'Спарки • Уровень ${1 + xp ~/ 100}',
+
+                    textAlign: TextAlign.center,
+
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  card(
+
+                    Column(
+
+                      children: [
+
+                        indicator(
+                          'Сытость',
+                          hunger,
+                          Colors.greenAccent,
+                        ),
+
+                        indicator(
+                          'Энергия',
+                          energy,
+                          Colors.amber,
+                        ),
+
+                        indicator(
+                          'Настроение',
+                          happiness,
+                          Colors.pinkAccent,
+                        ),
+
+                        indicator(
+                          'Опыт до следующего уровня',
+                          xp % 100,
+                          accent,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  button(
+                    'Покормить',
+                    Icons.restaurant,
+                    () {
+
+                      setState(() {
+
+                        hunger = (hunger + 20)
+                            .clamp(0, 100).toInt();
+
+                        happiness = (happiness + 5)
+                            .clamp(0, 100).toInt();
+                      });
+
+                      savePet();
+                    },
+                  ),
+
+                  button(
+                    'Поиграть',
+                    Icons.sports_esports,
+                    () {
+
+                      if (energy < 15 || hunger < 10) {
+
+                        notify('Спарки нужно отдохнуть и поесть.');
+
+                        return;
+                      }
+
+                      setState(() {
+
+                        happiness = (happiness + 15)
+                            .clamp(0, 100).toInt();
+
+                        energy -= 15;
+
+                        hunger -= 10;
+
+                        xp += 5;
+                      });
+
+                      savePet();
+                    },
+                  ),
+
+                  button(
+                    'Отдых',
+                    Icons.bedtime_outlined,
+                    () {
+
+                      setState(() {
+
+                        energy = (energy + 30)
+                            .clamp(0, 100).toInt();
+                      });
+
+                      savePet();
+                    },
+                  ),
+
+                  card(
+                    const Text(
+                      'Выполняйте задачи, чтобы получать '
+                      'дополнительный опыт для питомца.',
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget settings() {
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  title('НАСТРОЙКИ СИСТЕМЫ'),
+
+                  field(owner, 'Как к вам обращаться'),
+
+                  field(city, 'Ваш город'),
+
+                  title('ИСКУССТВЕННЫЙ ИНТЕЛЛЕКТ'),
+
+                  field(
+                    api,
+                    'Gemini API key',
+                    secret: true,
+                  ),
+
+                  field(
+                    model,
+                    'Название модели Gemini',
+                  ),
+
+                  button(
+                    'Получить API-ключ',
+                    Icons.key,
+                    () async {
+
+                      await launchUrl(
+                        Uri.parse(
+                          'https://aistudio.google.com/apikey'
+                        ),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                  ),
+
+                  button(
+                    'Удалить ключ из сеанса',
+                    Icons.key_off,
+                    () {
+
+                      setState(() {
+                        api.clear();
+                      });
+
+                      notify('Ключ удалён.');
+                    },
+                  ),
+
+                  card(
+                    const Text(
+                      'Ключ хранится только до закрытия приложения. '
+                      'Облачные запросы передаются в Gemini. '
+                      'Заметки автоматически не отправляются.',
+                    ),
+                  ),
+
+                  title('ХАРАКТЕР'),
+
+                  DropdownButtonFormField<String>(
+
+                    initialValue: character,
+
+                    dropdownColor: panel,
+
+                    items: personalities.map((name) {
+
+                      return DropdownMenuItem(
+                        value: name,
+                        child: Text(name),
+                      );
+
+                    }).toList(),
+
+                    onChanged: (value) {
+
+                      if (value != null) {
+
+                        setState(() {
+                          character = value;
+                        });
+                      }
+                    },
+                  ),
+
+                  SwitchListTile(
+
+                    title: const Text('Не использовать контекст'),
+
+                    subtitle: const Text(
+                      'Каждый облачный вопрос отправляется отдельно.'
+                    ),
+
+                    value: privateMode,
+
+                    onChanged: (value) {
+
+                      setState(() {
+
+                        privateMode = value;
+
+                        contextHistory.clear();
+                      });
+                    },
+                  ),
+
+                  title('ЦВЕТ ИНТЕРФЕЙСА'),
+
+                  Wrap(
+
+                    spacing: 13,
+
+                    runSpacing: 13,
+
+                    children: [
+
+                      for (int i = 0; i < colors.length; i++)
+
+                        GestureDetector(
+
+                          onTap: () {
+
+                            setState(() {
+                              selectedColor = i;
+                            });
+                          },
+
+                          child: CircleAvatar(
+
+                            radius: 23,
+
+                            backgroundColor: colors[i],
+
+                            child: selectedColor == i
+
+                              ? const Icon(
+                                  Icons.check,
+                                  color: Colors.black,
+                                )
+
+                              : null,
+                          ),
+                        ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 25),
+
+                  button(
+                    'Сохранить настройки',
+                    Icons.save,
+                    saveSettings,
+                    primary: true,
+                  ),
+
+                  card(
+
+                    Text(
+                      'J.A.R.V.I.S. NEXUS INFINITY\n'
+                      'Версия 50.0 • Build 5001\n'
+                      'Платформа: ${Platform.operatingSystem}\n'
+                      'Система: ${Platform.operatingSystemVersion}',
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget more() {
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  title('ЦЕНТР УПРАВЛЕНИЯ'),
+
+                  for (final i in [5, 6, 7, 9, 10, 8])
+
+                    button(
+                      pages[i],
+                      icons[i],
+                      () => switchPage(i),
+                    ),
+
+                  card(
+
+                    const Text(
+                      'NEXUS INFINITY 50.0\n'
+                      'Основная объединённая сборка.',
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget weatherPage() {
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  title('JARVIS WEATHER'),
+
+                  Icon(
+                    Icons.cloud_outlined,
+                    color: accent,
+                    size: 100,
+                  ),
+
+                  field(city, 'Город'),
+
+                  button(
+                    'Получить погоду',
+                    Icons.refresh,
+                    () async {
+
+                      await prefs.setString(
+                        'city',
+                        city.text.trim(),
+                      );
+
+                      await getWeather();
+                    },
+                    primary: true,
+                  ),
+
+                  if (loadingWeather)
+                    LinearProgressIndicator(color: accent),
+
+                  card(
+
+                    SelectableText(
+
+                      weatherText,
+
+                      style: const TextStyle(
+                        fontSize: 18,
+                        height: 1.6,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            Widget devices() {
+
+              return ListView(
+
+                padding: const EdgeInsets.all(18),
+
+                children: [
+
+                  title('JARVIS LINK'),
+
+                  Icon(
+                    Icons.devices,
+                    color: accent,
+                    size: 100,
+                  ),
+
+                  card(
+                    const Text(
+                      'Встроенное сопряжение NEXUS LINK '
+                      'ещё находится в разработке.\n\n'
+                      'Для подключения телефона и компьютера '
+                      'пока можно использовать KDE Connect.',
+                    ),
+                  ),
+
+                  button(
+                    'Открыть KDE Connect',
+                    Icons.open_in_new,
+                    () async {
+
+                      await launchUrl(
+
+                        Uri.parse(
+
+                          Platform.isAndroid
+
+                            ? 'https://play.google.com/store/apps/'
+                              'details?id=org.kde.kdeconnect_tp'
+
+                            : 'https://kdeconnect.kde.org/download.html',
+                        ),
+
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                  ),
+                ],
+              );
+            }
+
+            Widget currentPage() {
+
+              switch (page) {
+
+                case 1:
+                  return chat();
+
+                case 2:
+                  return vision();
+
+                case 3:
+                  return records(true);
+
+                case 4:
+                  return more();
+
+                case 5:
+                  return records(false);
+
+                case 6:
+                  return internet();
+
+                case 7:
+                  return pet();
+
+                case 8:
+                  return settings();
+
+                case 9:
+                  return weatherPage();
+
+                case 10:
+                  return devices();
+
+                default:
+                  return home();
+              }
+            }
+
+            Widget desktopSidebar() {
+
+              return Container(
+
+                width: 215,
+
+                color: panel,
+
+                child: ListView(
+
+                  padding: const EdgeInsets.all(10),
+
+                  children: [
+
+                    const SizedBox(height: 12),
+
+                    Center(
+
+                      child: ArcReactor(
+                        color: accent,
+                        size: 115,
+                      ),
+                    ),
+
+                    title('NEXUS OS'),
+
+                    for (final i in [0, 1, 2, 3, 5, 6, 7, 9, 10, 8])
+
+                      ListTile(
+
+                        selected: page == i,
+
+                        selectedColor: accent,
+
+                        selectedTileColor:
+                            accent.withValues(alpha: 0.10),
+
+                        leading: Icon(icons[i]),
+
+                        title: Text(pages[i]),
+
+                        onTap: () => switchPage(i),
+                      ),
+                  ],
+                ),
+              );
+            }
+
+            Widget desktopRight() {
+
+              return Container(
+
+                width: 245,
+
+                padding: const EdgeInsets.all(12),
+
+                child: ListView(
+
+                  children: [
+
+                    title('SYSTEM CORE'),
+
+                    card(
+
+                      Column(
+
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
+
+                        children: [
+
+                          Text(
+                            Platform.operatingSystem.toUpperCase(),
+                            style: TextStyle(color: accent),
+                          ),
+
+                          const SizedBox(height: 10),
+
+                          Text(
+                            'Процессоров: '
+                            '${Platform.numberOfProcessors}',
+                          ),
+
+                          const SizedBox(height: 10),
+
+                          const Text('NEXUS BUILD 5001'),
+                        ],
+                      ),
+                    ),
+
+                    card(
+
+                      Text(
+                        'Задач: ${tasks.length}\n'
+                        'Записей: ${notes.length}\n'
+                        'Уровень питомца: ${1 + xp ~/ 100}',
+                      ),
+                    ),
+
+                    title('ПОГОДА'),
+
+                    card(Text(weatherText)),
+
+                    button(
+                      'Обновить',
+                      Icons.refresh,
+                      getWeather,
+                    ),
+
+                    title('УСТРОЙСТВА'),
+
+                    button(
+                      'Мой телефон',
+                      Icons.phone_android,
+                      () => switchPage(10),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            @override
+            Widget build(BuildContext context) {
+
+              return MaterialApp(
+
+                debugShowCheckedModeBanner: false,
+
+                title: 'JARVIS NEXUS 50',
+
+                theme: ThemeData(
+
+                  useMaterial3: true,
+
+                  brightness: Brightness.dark,
+
+                  scaffoldBackgroundColor: background,
+
+                  colorScheme: ColorScheme.fromSeed(
+
+                    seedColor: accent,
+
+                    brightness: Brightness.dark,
+
+                  ).copyWith(
+
+                    primary: accent,
+
+                    surface: panel,
+                  ),
+
+                  appBarTheme: const AppBarTheme(
+                    backgroundColor: background,
+                    elevation: 0,
+                  ),
+                ),
+
+                home: Builder(
+
+                  builder: (appContext) {
+
+                    return NexusShell(
+                      state: this,
+                    );
+                  },
+                ),
+              );
+            }
+          }
+
+          class NexusShell extends StatelessWidget {
+
+            final _NexusState state;
+
+            const NexusShell({
+              super.key,
+              required this.state,
+            });
+
+            @override
+            Widget build(BuildContext context) {
+
+              final s = state;
+
+              final width = MediaQuery.sizeOf(context).width;
+
+              final desktop = width >= 850;
+
+              return Scaffold(
+
+                appBar: AppBar(
+
+                  title: Column(
+
+                    crossAxisAlignment: CrossAxisAlignment.start,
+
+                    children: [
+
+                      Text(
+
+                        '◉ J.A.R.V.I.S.',
+
+                        style: TextStyle(
+
+                          fontSize: 21,
+
+                          color: s.accent,
+
+                          fontWeight: FontWeight.bold,
+
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+
+                      Text(
+                        'NEXUS INFINITY // 50.0',
+
+                        style: TextStyle(
+
+                          color: s.accent.withValues(alpha: 0.65),
+
+                          fontSize: 10,
+
+                          letterSpacing: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  actions: [
+
+                    if (s.thinking)
+
+                      const Padding(
+
+                        padding: EdgeInsets.all(15),
+
+                        child: SizedBox.square(
+
+                          dimension: 18,
+
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        ),
+                      ),
+
+                    IconButton(
+
+                      onPressed: () => s.switchPage(8),
+
+                      icon: Icon(
+                        Icons.settings_outlined,
+                        color: s.accent,
+                      ),
+                    ),
+                  ],
+                ),
+
+                body: SafeArea(
+
+                  child: Row(
+
+                    children: [
+
+                      if (desktop) s.desktopSidebar(),
+
+                      Expanded(
+                        child: s.currentPage(),
+                      ),
+
+                      if (width >= 1150) s.desktopRight(),
+                    ],
+                  ),
+                ),
+
+                bottomNavigationBar: desktop
+
+                  ? null
+
+                  : NavigationBar(
+
+                      height: 68,
+
+                      backgroundColor: panel,
+
+                      selectedIndex: s.page <= 4 ? s.page : 4,
+
+                      onDestinationSelected: s.switchPage,
+
+                      indicatorColor:
+                          s.accent.withValues(alpha: 0.2),
+
+                      destinations: const [
+
+                        NavigationDestination(
+                          icon: Icon(Icons.home_outlined),
+                          label: 'Дом',
+                        ),
+
+                        NavigationDestination(
+                          icon: Icon(Icons.chat_outlined),
+                          label: 'Чат',
+                        ),
+
+                        NavigationDestination(
+                          icon: Icon(Icons.visibility_outlined),
+                          label: 'Зрение',
+                        ),
+
+                        NavigationDestination(
+                          icon: Icon(Icons.task_alt),
+                          label: 'Дела',
+                        ),
+
+                        NavigationDestination(
+                          icon: Icon(Icons.grid_view_rounded),
+                          label: 'Ещё',
+                        ),
+                      ],
+                    ),
+              );
+            }
+          }
+          DART
+
+      - name: Configure application context
+        shell: bash
+        run: |
+          cd nexus
+
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("lib/main.dart")
+
+          text = path.read_text(encoding="utf-8")
+
+          text = text.replace(
+              "static const voiceChannel =",
+              "final navigatorKey = GlobalKey<NavigatorState>();\n"
+              "  final messengerKey = GlobalKey<ScaffoldMessengerState>();\n"
+              "  static const voiceChannel ="
+          )
+
+          text = text.replace(
+              "ScaffoldMessenger.of(context)",
+              "messengerKey.currentState!"
+          )
+
+          text = text.replace(
+              "context: context,",
+              "context: navigatorKey.currentContext!,"
+          )
+
+          text = text.replace(
+              "MediaQuery.sizeOf(context)",
+              "MediaQuery.sizeOf(navigatorKey.currentContext!)"
+          )
+
+          text = text.replace(
+              "final width = MediaQuery.sizeOf(navigatorKey.currentContext!).width;",
+              "final width = MediaQuery.sizeOf(context).width;"
+          )
+
+          text = text.replace(
+              "debugShowCheckedModeBanner: false,",
+              "debugShowCheckedModeBanner: false,\n"
+              "      navigatorKey: navigatorKey,\n"
+              "      scaffoldMessengerKey: messengerKey,"
+          )
+
+          text = text.replace(
+              "return '${two(d.hour)}",
+              "return '${two(d.hour)}"
+          )
+
+          text = text.replace(
+              "command.substring(8).trim()",
+              "command.replaceFirst('запомни ', '').trim()"
+          )
+
+          path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Configure Android application
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          set -e
+
+          cd nexus
+
+          python - <<'PY'
+          from pathlib import Path
+
+          manifest = Path(
+              "android/app/src/main/AndroidManifest.xml"
+          )
+
+          text = manifest.read_text()
+
+          text = text.replace(
+              "<application",
+              '<uses-permission android:name="android.permission.INTERNET" />\n'
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+              '    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n'
+              '    <application'
+          )
+
+          text = text.replace(
+              'android:label="nexus"',
+              'android:label="JARVIS NEXUS"'
+          )
+
+          manifest.write_text(text)
+
+          gradle = Path("android/app/build.gradle.kts")
+
+          text = gradle.read_text()
+
+          text = text.replace(
+              "minSdk = flutter.minSdkVersion",
+              "minSdk = 26"
+          )
+
+          text += """
+
+          dependencies {
+              implementation("com.alphacephei:vosk-android:0.3.47@aar")
+              implementation("net.java.dev.jna:jna:5.13.0@aar")
+          }
+          """
+
+          gradle.write_text(text)
+          PY
+
+          mkdir -p android/app/src/main/assets
+
+          curl -fL --retry 4 \
+            "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" \
+            -o russian.zip
+
+          unzip -q russian.zip
+
+          mv vosk-model-small-ru-0.22 \
+            android/app/src/main/assets/model
+
+          test -f \
+            android/app/src/main/assets/model/am/final.mdl
+
+          mkdir -p android/app/src/main/kotlin/com/jarvis/nexus
+
+          cat > android/app/src/main/kotlin/com/jarvis/nexus/MainActivity.kt <<'KOTLIN'
+          package com.jarvis.nexus
+
+          import android.Manifest
+          import android.content.pm.PackageManager
+          import android.os.Handler
+          import android.os.Looper
+
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          import org.json.JSONObject
+
+          import org.vosk.Model
+          import org.vosk.Recognizer
+
+          import org.vosk.android.RecognitionListener
+          import org.vosk.android.SpeechService
+
+          import java.io.File
+          import java.util.concurrent.Executors
+
+          class MainActivity :
+              FlutterActivity(),
+              RecognitionListener {
+
+              private lateinit var channel: MethodChannel
+
+              private val worker =
+                  Executors.newSingleThreadExecutor()
+
+              private val main =
+                  Handler(Looper.getMainLooper())
+
+              private var model: Model? = null
+
+              private var recognizer: Recognizer? = null
+
+              private var service: SpeechService? = null
+
+              @Volatile
+              private var wanted = false
+
+              @Volatile
+              private var closed = false
+
+              private var generation = 0
+
+              override fun configureFlutterEngine(
+                  flutterEngine: FlutterEngine
+              ) {
+
+                  super.configureFlutterEngine(flutterEngine)
+
+                  channel = MethodChannel(
+                      flutterEngine.dartExecutor.binaryMessenger,
+                      "jarvis/offline"
+                  )
+
+                  channel.setMethodCallHandler { call, result ->
+
+                      when (call.method) {
+
+                          "start" -> {
+
+                              wanted = true
+
+                              if (
+                                  checkSelfPermission(
+                                      Manifest.permission.RECORD_AUDIO
+                                  ) != PackageManager.PERMISSION_GRANTED
+                              ) {
+
+                                  requestPermissions(
+                                      arrayOf(
+                                          Manifest.permission.RECORD_AUDIO
+                                      ),
+                                      501
+                                  )
+
+                              } else {
+
+                                  prepare()
+                              }
+
+                              result.success(true)
+                          }
+
+                          "stop" -> {
+
+                              stopListening()
+
+                              result.success(true)
+                          }
+
+                          else -> result.notImplemented()
+                      }
+                  }
+              }
+
+              private fun send(
+                  method: String,
+                  value: String
+              ) {
+
+                  main.post {
+
+                      if (!closed && ::channel.isInitialized) {
+
+                          channel.invokeMethod(
+                              method,
+                              value
+                          )
+                      }
+                  }
+              }
+
+              private fun copyModel(
+                  path: String,
+                  destination: File
+              ) {
+
+                  val children = assets.list(path)
+
+                  if (children != null && children.isNotEmpty()) {
+
+                      destination.mkdirs()
+
+                      for (child in children) {
+
+                          copyModel(
+                              "$path/$child",
+                              File(destination, child)
+                          )
+                      }
+
+                  } else {
+
+                      destination.parentFile?.mkdirs()
+
+                      assets.open(path).use { input ->
+
+                          destination.outputStream().use { output ->
+
+                              input.copyTo(output)
+                          }
+                      }
+                  }
+              }
+
+              private fun prepare() {
+
+                  if (closed || !wanted) return
+
+                  val token = ++generation
+
+                  send(
+                      "status",
+                      "Загрузка русского модуля Vosk..."
+                  )
+
+                  worker.execute {
+
+                      try {
+
+                          if (model == null) {
+
+                              val directory = File(
+                                  filesDir,
+                                  "vosk-ru-022"
+                              )
+
+                              val marker = File(
+                                  directory,
+                                  ".ready"
+                              )
+
+                              if (!marker.exists()) {
+
+                                  copyModel(
+                                      "model",
+                                      directory
+                                  )
+
+                                  marker.createNewFile()
+                              }
+
+                              model = Model(
+                                  directory.absolutePath
+                              )
+                          }
+
+                          main.post {
+
+                              if (
+                                  closed ||
+                                  !wanted ||
+                                  token != generation
+                              ) return@post
+
+                              try {
+
+                                  val current = model
+                                      ?: error("Модель недоступна")
+
+                                  val rec = Recognizer(
+                                      current,
+                                      16000.0f
+                                  )
+
+                                  recognizer = rec
+
+                                  val speech = SpeechService(
+                                      rec,
+                                      16000.0f
+                                  )
+
+                                  service = speech
+
+                                  val started =
+                                      speech.startListening(
+                                          this,
+                                          20000
+                                      )
+
+                                  if (!started) {
+
+                                      stopListening()
+
+                                      send(
+                                          "status",
+                                          "Микрофон занят"
+                                      )
+
+                                  } else {
+
+                                      send(
+                                          "status",
+                                          "Слушаю вас, сэр. OFFLINE"
+                                      )
+                                  }
+
+                              } catch (e: Throwable) {
+
+                                  stopListening()
+
+                                  send(
+                                      "status",
+                                      "Ошибка микрофона: ${e.message}"
+                                  )
+                              }
+                          }
+
+                      } catch (e: Throwable) {
+
+                          main.post {
+
+                              if (!closed && token == generation) {
+
+                                  stopListening()
+
+                                  send(
+                                      "status",
+                                      "Ошибка Vosk: ${e.message}"
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private fun stopListening() {
+
+                  wanted = false
+
+                  generation++
+
+                  try {
+                      service?.stop()
+                  } catch (_: Exception) {}
+
+                  try {
+                      service?.shutdown()
+                  } catch (_: Exception) {}
+
+                  service = null
+
+                  try {
+                      recognizer?.close()
+                  } catch (_: Exception) {}
+
+                  recognizer = null
+
+                  send("stopped", "")
+              }
+
+              private fun handleSpeech(
+                  hypothesis: String
+              ) {
+
+                  if (!wanted || closed) return
+
+                  try {
+
+                      val text = JSONObject(hypothesis)
+                          .optString("text", "")
+                          .trim()
+
+                      if (text.isNotEmpty()) {
+
+                          stopListening()
+
+                          send("speech", text)
+                      }
+
+                  } catch (_: Exception) {}
+              }
+
+              override fun onPartialResult(
+                  hypothesis: String
+              ) {}
+
+              override fun onResult(
+                  hypothesis: String
+              ) {
+
+                  handleSpeech(hypothesis)
+              }
+
+              override fun onFinalResult(
+                  hypothesis: String
+              ) {
+
+                  handleSpeech(hypothesis)
+              }
+
+              override fun onError(
+                  exception: Exception
+              ) {
+
+                  stopListening()
+
+                  send(
+                      "status",
+                      "Ошибка речи: ${exception.message}"
+                  )
+              }
+
+              override fun onTimeout() {
+
+                  if (!wanted) return
+
+                  stopListening()
+
+                  send(
+                      "status",
+                      "Время ожидания истекло"
+                  )
+              }
+
+              override fun onRequestPermissionsResult(
+                  requestCode: Int,
+                  permissions: Array<out String>,
+                  grantResults: IntArray
+              ) {
+
+                  super.onRequestPermissionsResult(
+                      requestCode,
+                      permissions,
+                      grantResults
+                  )
+
+                  if (requestCode == 501) {
+
+                      if (
+                          grantResults.isNotEmpty() &&
+                          grantResults[0] ==
+                          PackageManager.PERMISSION_GRANTED
+                      ) {
+
+                          prepare()
+
+                      } else {
+
+                          stopListening()
+
+                          send(
+                              "status",
+                              "Разрешение микрофона не предоставлено"
+                          )
+                      }
+                  }
+              }
+
+              override fun onStop() {
+
+                  if (wanted) {
+                      stopListening()
+                  }
+
+                  super.onStop()
+              }
+
+              override fun onDestroy() {
+
+                  closed = true
+
+                  stopListening()
+
+                  worker.execute {
+
+                      model?.close()
+
+                      model = null
+                  }
+
+                  worker.shutdown()
+
+                  super.onDestroy()
+              }
+          }
+          KOTLIN
+
+      - name: Configure Windows application title
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: |
+          cd nexus
+
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("windows/runner/main.cpp")
+
+          text = path.read_text(encoding="utf-8")
+
+          text = text.replace(
+              'L"nexus"',
+              'L"JARVIS NEXUS INFINITY 50.0"'
+          )
+
+          path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Check Dart source
+        shell: bash
+        run: |
+          cd nexus
+
+          flutter pub get
+
+          dart format lib
+
+          dart analyze --no-fatal-warnings lib
+
+      - name: Build JARVIS Android APK
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          set -e
+
+          cd nexus
+
+          flutter build apk \
+            --debug \
+            --target-platform android-arm64 \
+            --build-name=50.0.0 \
+            --build-number=5001
+
+          mkdir -p ../AndroidOutput
+
+          cp build/app/outputs/flutter-apk/app-debug.apk \
+             ../AndroidOutput/JARVIS-Mobile-50.apk
+
+          cd ..
+
+          sha256sum AndroidOutput/JARVIS-Mobile-50.apk \
+             > AndroidOutput/SHA256.txt
+
+      - name: Build JARVIS Windows EXE
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          cd nexus
+
+          flutter build windows `
+            --release `
+            --build-name=50.0.0 `
+            --build-number=5001
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows build failed"
+          }
+
+          cd ..
+
+          New-Item `
+            -ItemType Directory `
+            -Force `
+            -Path WindowsOutput
+
+          Copy-Item `
+            -Path nexus/build/windows/x64/runner/Release/* `
+            -Destination WindowsOutput `
+            -Recurse `
+            -Force
+
+          Rename-Item `
+            -Path WindowsOutput/nexus.exe `
+            -NewName JARVIS-Desktop-50.exe
+
+      - name: Upload JARVIS Android
+        if: success() && matrix.platform == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-50-ANDROID
+          path: AndroidOutput/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload JARVIS Windows
+        if: success() && matrix.platform == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-50-WINDOWS
+          path: WindowsOutput/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload JARVIS source code
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-50-SOURCE-${{ matrix.platform }}
+          path: |
+            nexus/lib/
+            nexus/pubspec.yaml
+            nexus/pubspec.lock
+            nexus/android/app/src/main/kotlin/
+            nexus/android/app/src/main/AndroidManifest.xml
+            nexus/android/app/build.gradle.kts
+            nexus/windows/runner/
+          retention-days: 30
