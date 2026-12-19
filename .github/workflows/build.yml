@@ -1,1208 +1,57 @@
-name: JARVIS NEXUS 30.0 ALPHA 1
+name: JARVIS NEXUS 30 ALPHA 2 - VISION AND VOICE
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+    paths:
+      - '.github/workflows/vision.yml'
 
 permissions:
   contents: read
 
 jobs:
 
-  windows:
-    name: JARVIS DESKTOP - Windows EXE
-    runs-on: windows-latest
-    timeout-minutes: 25
-
-    steps:
-      - name: Install .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Create Windows application
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force Desktop
-
-          @'
-          <Project Sdk="Microsoft.NET.Sdk">
-
-            <PropertyGroup>
-              <OutputType>WinExe</OutputType>
-              <TargetFramework>net8.0-windows</TargetFramework>
-              <UseWPF>true</UseWPF>
-              <Nullable>disable</Nullable>
-              <ImplicitUsings>enable</ImplicitUsings>
-              <AssemblyName>JARVIS-Desktop-30</AssemblyName>
-              <Version>30.0.0</Version>
-            </PropertyGroup>
-
-          </Project>
-          '@ | Set-Content Desktop/Jarvis.csproj -Encoding utf8
-
-          @'
-          <Application
-              x:Class="Nexus.App"
-              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-              StartupUri="MainWindow.xaml">
-
-              <Application.Resources>
-
-                  <Style TargetType="Button">
-                      <Setter Property="Foreground" Value="#35DEFF"/>
-                      <Setter Property="Background" Value="#0A2232"/>
-                      <Setter Property="BorderBrush" Value="#19536C"/>
-                      <Setter Property="BorderThickness" Value="1"/>
-                      <Setter Property="Padding" Value="10"/>
-                      <Setter Property="Margin" Value="4"/>
-                      <Setter Property="MinHeight" Value="44"/>
-                      <Setter Property="FontSize" Value="14"/>
-                      <Setter Property="Cursor" Value="Hand"/>
-
-                      <Setter Property="Template">
-                          <Setter.Value>
-                              <ControlTemplate TargetType="Button">
-                                  <Border
-                                      x:Name="Frame"
-                                      Background="{TemplateBinding Background}"
-                                      BorderBrush="{TemplateBinding BorderBrush}"
-                                      BorderThickness="1"
-                                      CornerRadius="10"
-                                      Padding="{TemplateBinding Padding}">
-                                      <ContentPresenter
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"/>
-                                  </Border>
-
-                                  <ControlTemplate.Triggers>
-                                      <Trigger Property="IsMouseOver" Value="True">
-                                          <Setter
-                                              TargetName="Frame"
-                                              Property="Background"
-                                              Value="#12445D"/>
-                                          <Setter
-                                              TargetName="Frame"
-                                              Property="BorderBrush"
-                                              Value="#30DDFF"/>
-                                      </Trigger>
-
-                                      <Trigger Property="IsPressed" Value="True">
-                                          <Setter
-                                              TargetName="Frame"
-                                              Property="Opacity"
-                                              Value="0.6"/>
-                                      </Trigger>
-                                  </ControlTemplate.Triggers>
-                              </ControlTemplate>
-                          </Setter.Value>
-                      </Setter>
-                  </Style>
-
-                  <Style TargetType="TextBlock">
-                      <Setter Property="Foreground" Value="#DDF3FF"/>
-                      <Setter Property="FontSize" Value="15"/>
-                      <Setter Property="TextWrapping" Value="Wrap"/>
-                  </Style>
-
-                  <Style TargetType="TextBox">
-                      <Setter Property="Background" Value="#061522"/>
-                      <Setter Property="Foreground" Value="#E2F7FF"/>
-                      <Setter Property="BorderBrush" Value="#24627D"/>
-                      <Setter Property="CaretBrush" Value="#24DFFF"/>
-                      <Setter Property="Padding" Value="12"/>
-                      <Setter Property="FontSize" Value="16"/>
-                      <Setter Property="Margin" Value="4"/>
-                  </Style>
-
-              </Application.Resources>
-          </Application>
-          '@ | Set-Content Desktop/App.xaml -Encoding utf8
-
-          @'
-          using System.Windows;
-
-          namespace Nexus
-          {
-              public partial class App : Application
-              {
-              }
-          }
-          '@ | Set-Content Desktop/App.xaml.cs -Encoding utf8
-
-      - name: Create futuristic Windows interface
-        shell: pwsh
-        run: |
-          @'
-          <Window
-              x:Class="Nexus.MainWindow"
-              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-              Title="J.A.R.V.I.S. 30.0 — NEXUS OS"
-              Width="1200"
-              Height="780"
-              MinWidth="850"
-              MinHeight="600"
-              Background="#030D16"
-              WindowStartupLocation="CenterScreen"
-              FontFamily="Segoe UI">
-
-              <Grid Margin="18">
-
-                  <Grid.RowDefinitions>
-                      <RowDefinition Height="65"/>
-                      <RowDefinition Height="*"/>
-                      <RowDefinition Height="66"/>
-                  </Grid.RowDefinitions>
-
-                  <Border
-                      Grid.Row="0"
-                      CornerRadius="14"
-                      Background="#081B29"
-                      BorderBrush="#16445D"
-                      BorderThickness="1">
-
-                      <Grid Margin="18,0">
-
-                          <TextBlock
-                              Text="◉  J.A.R.V.I.S.   //   NEXUS OS 30.0"
-                              Foreground="#29DFFF"
-                              FontSize="23"
-                              FontWeight="SemiBold"
-                              VerticalAlignment="Center"/>
-
-                          <TextBlock
-                              x:Name="NetworkStatus"
-                              Text="● СИСТЕМА АКТИВНА"
-                              Foreground="#50F3B2"
-                              HorizontalAlignment="Right"
-                              VerticalAlignment="Center"/>
-
-                      </Grid>
-                  </Border>
-
-                  <Grid Grid.Row="1" Margin="0,14">
-
-                      <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="190"/>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="245"/>
-                      </Grid.ColumnDefinitions>
-
-                      <Border
-                          Grid.Column="0"
-                          Background="#071925"
-                          CornerRadius="16"
-                          Padding="8">
-
-                          <ScrollViewer VerticalScrollBarVisibility="Auto">
-                              <StackPanel>
-
-                                  <TextBlock
-                                      Text="НАВИГАЦИЯ"
-                                      Margin="10,15"
-                                      Foreground="#7396AE"
-                                      FontSize="12"/>
-
-                                  <Button Content="◉  Главная" Click="Home"/>
-                                  <Button Content="◌  Команды" Click="Commands"/>
-                                  <Button Content="▣  Мой телефон" Click="Phone"/>
-                                  <Button Content="◇  Память" Click="Memory"/>
-                                  <Button Content="✓  Задачи" Click="Tasks"/>
-                                  <Button Content="⚡  Программы" Click="Programs"/>
-                                  <Button Content="⚙  Диагностика" Click="Diagnostics"/>
-
-                                  <TextBlock
-                                      Text="СИСТЕМА"
-                                      Margin="10,20,10,10"
-                                      Foreground="#7396AE"
-                                      FontSize="12"/>
-
-                                  <Button Content="Проводник" Click="Explorer"/>
-                                  <Button Content="Калькулятор" Click="Calculator"/>
-                                  <Button Content="Браузер" Click="Browser"/>
-
-                              </StackPanel>
-                          </ScrollViewer>
-                      </Border>
-
-                      <Border
-                          Grid.Column="1"
-                          Margin="14,0"
-                          Background="#05131E"
-                          BorderBrush="#10364B"
-                          BorderThickness="1"
-                          CornerRadius="18">
-
-                          <ScrollViewer VerticalScrollBarVisibility="Auto">
-
-                              <StackPanel Margin="20">
-
-                                  <TextBlock
-                                      Text="N E X U S    I N T E L L I G E N C E"
-                                      Foreground="#29DFFF"
-                                      HorizontalAlignment="Center"
-                                      Margin="0,12"/>
-
-                                  <TextBlock
-                                      x:Name="Clock"
-                                      FontSize="48"
-                                      HorizontalAlignment="Center"/>
-
-                                  <TextBlock
-                                      x:Name="DateLabel"
-                                      Foreground="#91ACC1"
-                                      FontSize="17"
-                                      HorizontalAlignment="Center"/>
-
-                                  <Viewbox
-                                      Height="285"
-                                      Margin="0,15">
-
-                                      <Grid Width="300" Height="300">
-
-                                          <Ellipse
-                                              Stroke="#17485D"
-                                              StrokeThickness="2"
-                                              Width="288"
-                                              Height="288"/>
-
-                                          <Ellipse
-                                              x:Name="RingOne"
-                                              Width="269"
-                                              Height="269"
-                                              Stroke="#30DBFF"
-                                              StrokeThickness="3"
-                                              StrokeDashArray="1 4"
-                                              RenderTransformOrigin="0.5,0.5">
-
-                                              <Ellipse.RenderTransform>
-                                                  <RotateTransform/>
-                                              </Ellipse.RenderTransform>
-
-                                          </Ellipse>
-
-                                          <Ellipse
-                                              x:Name="RingTwo"
-                                              Width="235"
-                                              Height="235"
-                                              Stroke="#21CFF5"
-                                              StrokeThickness="8"
-                                              StrokeDashArray="5 3"
-                                              RenderTransformOrigin="0.5,0.5">
-
-                                              <Ellipse.RenderTransform>
-                                                  <RotateTransform/>
-                                              </Ellipse.RenderTransform>
-
-                                          </Ellipse>
-
-                                          <Ellipse
-                                              Width="195"
-                                              Height="195"
-                                              Stroke="#168FB4"
-                                              StrokeThickness="2"/>
-
-                                          <Ellipse
-                                              x:Name="RingThree"
-                                              Width="165"
-                                              Height="165"
-                                              Stroke="#16BBDD"
-                                              StrokeThickness="19"
-                                              StrokeDashArray="1 1.3"
-                                              RenderTransformOrigin="0.5,0.5">
-
-                                              <Ellipse.RenderTransform>
-                                                  <RotateTransform/>
-                                              </Ellipse.RenderTransform>
-
-                                          </Ellipse>
-
-                                          <Ellipse
-                                              Width="120"
-                                              Height="120"
-                                              Stroke="#32DEF9"
-                                              StrokeThickness="2"/>
-
-                                          <Ellipse
-                                              x:Name="Core"
-                                              Width="111"
-                                              Height="111">
-
-                                              <Ellipse.Fill>
-                                                  <RadialGradientBrush>
-                                                      <GradientStop Color="#FFFFFF" Offset="0"/>
-                                                      <GradientStop Color="#56F1FF" Offset="0.32"/>
-                                                      <GradientStop Color="#0BAFDE" Offset="0.65"/>
-                                                      <GradientStop Color="#001D30" Offset="1"/>
-                                                  </RadialGradientBrush>
-                                              </Ellipse.Fill>
-
-                                          </Ellipse>
-
-                                          <Polygon
-                                              Points="122,130 178,130 150,180"
-                                              Stroke="White"
-                                              StrokeThickness="2"
-                                              Fill="#1530DFFF"/>
-
-                                      </Grid>
-
-                                  </Viewbox>
-
-                                  <TextBlock
-                                      x:Name="Greeting"
-                                      FontSize="25"
-                                      FontWeight="SemiBold"
-                                      TextAlignment="Center"/>
-
-                                  <TextBlock
-                                      x:Name="Answer"
-                                      Text="Локальные системы готовы."
-                                      Foreground="#96B7CE"
-                                      FontSize="16"
-                                      TextAlignment="Center"
-                                      Margin="0,12"/>
-
-                                  <WrapPanel HorizontalAlignment="Center">
-                                      <Button Content="Мой телефон" Click="Phone"/>
-                                      <Button Content="Мои задачи" Click="Tasks"/>
-                                      <Button Content="Память" Click="Memory"/>
-                                  </WrapPanel>
-
-                              </StackPanel>
-
-                          </ScrollViewer>
-
-                      </Border>
-
-                      <Border
-                          Grid.Column="2"
-                          Background="#071925"
-                          CornerRadius="16"
-                          Padding="15">
-
-                          <ScrollViewer VerticalScrollBarVisibility="Auto">
-
-                              <StackPanel>
-
-                                  <TextBlock
-                                      Text="МОЙ КОМПЬЮТЕР"
-                                      Foreground="#24DFFF"
-                                      FontWeight="Bold"
-                                      Margin="0,10"/>
-
-                                  <TextBlock x:Name="Machine"/>
-
-                                  <TextBlock
-                                      x:Name="CpuLabel"
-                                      Margin="0,20,0,5"/>
-
-                                  <ProgressBar
-                                      x:Name="CpuBar"
-                                      Maximum="100"
-                                      Height="8"
-                                      Foreground="#23DBFF"
-                                      Background="#173245"/>
-
-                                  <TextBlock
-                                      x:Name="RamLabel"
-                                      Margin="0,20,0,5"/>
-
-                                  <ProgressBar
-                                      x:Name="RamBar"
-                                      Maximum="100"
-                                      Height="8"
-                                      Foreground="#54EFB3"
-                                      Background="#173245"/>
-
-                                  <TextBlock
-                                      x:Name="DiskLabel"
-                                      Margin="0,20,0,5"/>
-
-                                  <ProgressBar
-                                      x:Name="DiskBar"
-                                      Maximum="100"
-                                      Height="8"
-                                      Foreground="#AA8BFF"
-                                      Background="#173245"/>
-
-                                  <TextBlock
-                                      Text="НАГРУЗКА CPU"
-                                      Foreground="#8BADC5"
-                                      Margin="0,25,0,8"/>
-
-                                  <Border
-                                      Background="#03101B"
-                                      CornerRadius="8"
-                                      Padding="5">
-
-                                      <Canvas
-                                          x:Name="Graph"
-                                          Height="90"
-                                          ClipToBounds="True">
-
-                                          <Polyline
-                                              x:Name="CpuGraph"
-                                              Stroke="#28DFFF"
-                                              StrokeThickness="2"/>
-
-                                      </Canvas>
-
-                                  </Border>
-
-                                  <TextBlock
-                                      Text="JARVIS LINK"
-                                      Foreground="#25DCFF"
-                                      FontWeight="Bold"
-                                      Margin="0,25,0,10"/>
-
-                                  <TextBlock
-                                      Text="Внешнее сопряжение"
-                                      Foreground="#9EBACE"
-                                      Margin="0,4"/>
-
-                                  <Button
-                                      Content="Подключить телефон"
-                                      Click="Phone"/>
-
-                                  <Button
-                                      Content="Поделиться текстом"
-                                      Click="CopyText"/>
-
-                                  <TextBlock
-                                      Text="ALPHA 1  //  BUILD 3001"
-                                      FontSize="11"
-                                      Foreground="#658BA3"
-                                      Margin="0,25,0,5"/>
-
-                              </StackPanel>
-
-                          </ScrollViewer>
-
-                      </Border>
-
-                  </Grid>
-
-                  <Grid Grid.Row="2">
-
-                      <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="*"/>
-                          <ColumnDefinition Width="150"/>
-                      </Grid.ColumnDefinitions>
-
-                      <TextBox
-                          x:Name="Input"
-                          KeyDown="InputKey"
-                          VerticalContentAlignment="Center"/>
-
-                      <Button
-                          Grid.Column="1"
-                          Content="ОТПРАВИТЬ ➤"
-                          Click="Send"/>
-
-                  </Grid>
-
-              </Grid>
-          </Window>
-          '@ | Set-Content Desktop/MainWindow.xaml -Encoding utf8
-
-      - name: Create Windows intelligence and monitoring
-        shell: pwsh
-        run: |
-          @'
-          using System;
-          using System.IO;
-          using System.Linq;
-          using System.Collections.Generic;
-          using System.Diagnostics;
-          using System.Globalization;
-          using System.Net.NetworkInformation;
-          using System.Runtime.InteropServices;
-          using System.Windows;
-          using System.Windows.Controls;
-          using System.Windows.Input;
-          using System.Windows.Media;
-          using System.Windows.Media.Animation;
-          using System.Windows.Threading;
-
-          namespace Nexus
-          {
-              public partial class MainWindow : Window
-              {
-                  private readonly CultureInfo ru =
-                      new CultureInfo("ru-RU");
-
-                  private readonly DispatcherTimer timer =
-                      new DispatcherTimer();
-
-                  private readonly Queue<double> samples =
-                      new Queue<double>();
-
-                  private readonly string folder =
-                      Path.Combine(
-                          Environment.GetFolderPath(
-                              Environment.SpecialFolder.LocalApplicationData
-                          ),
-                          "JarvisNexus30"
-                      );
-
-                  private ulong oldIdle;
-                  private ulong oldKernel;
-                  private ulong oldUser;
-
-                  [DllImport("kernel32.dll")]
-                  private static extern bool GetSystemTimes(
-                      out ulong idle,
-                      out ulong kernel,
-                      out ulong user
-                  );
-
-                  [StructLayout(LayoutKind.Sequential)]
-                  private class MemoryInfo
-                  {
-                      public uint Length;
-                      public uint Load;
-                      public ulong Total;
-                      public ulong Available;
-                      public ulong TotalPage;
-                      public ulong AvailablePage;
-                      public ulong TotalVirtual;
-                      public ulong AvailableVirtual;
-                      public ulong ExtendedVirtual;
-                  }
-
-                  [DllImport("kernel32.dll")]
-                  private static extern bool GlobalMemoryStatusEx(
-                      [In, Out] MemoryInfo info
-                  );
-
-                  public MainWindow()
-                  {
-                      InitializeComponent();
-
-                      Directory.CreateDirectory(folder);
-
-                      Machine.Text = Environment.MachineName;
-
-                      int hour = DateTime.Now.Hour;
-
-                      Greeting.Text =
-                          hour < 5 ? "Доброй ночи, сэр." :
-                          hour < 12 ? "Доброе утро, сэр." :
-                          hour < 18 ? "Добрый день, сэр." :
-                          "Добрый вечер, сэр.";
-
-                      Animate(
-                          (RotateTransform)RingOne.RenderTransform,
-                          360, 35
-                      );
-
-                      Animate(
-                          (RotateTransform)RingTwo.RenderTransform,
-                          -360, 18
-                      );
-
-                      Animate(
-                          (RotateTransform)RingThree.RenderTransform,
-                          360, 27
-                      );
-
-                      Core.BeginAnimation(
-                          OpacityProperty,
-                          new DoubleAnimation(
-                              0.65,
-                              1,
-                              TimeSpan.FromSeconds(1.5)
-                          )
-                          {
-                              AutoReverse = true,
-                              RepeatBehavior = RepeatBehavior.Forever
-                          }
-                      );
-
-                      GetSystemTimes(
-                          out oldIdle,
-                          out oldKernel,
-                          out oldUser
-                      );
-
-                      timer.Interval = TimeSpan.FromSeconds(1);
-                      timer.Tick += (_, _) => UpdateSystem();
-                      timer.Start();
-
-                      UpdateSystem();
-                  }
-
-                  private void Animate(
-                      RotateTransform transform,
-                      double target,
-                      double seconds
-                  )
-                  {
-                      transform.BeginAnimation(
-                          RotateTransform.AngleProperty,
-                          new DoubleAnimation(
-                              0,
-                              target,
-                              TimeSpan.FromSeconds(seconds)
-                          )
-                          {
-                              RepeatBehavior = RepeatBehavior.Forever
-                          }
-                      );
-                  }
-
-                  private void UpdateSystem()
-                  {
-                      Clock.Text =
-                          DateTime.Now.ToString("HH:mm:ss");
-
-                      DateLabel.Text =
-                          DateTime.Now.ToString(
-                              "dddd, d MMMM yyyy",
-                              ru
-                          );
-
-                      NetworkStatus.Text =
-                          NetworkInterface.GetIsNetworkAvailable()
-                          ? "● СЕТЬ АКТИВНА"
-                          : "● ЛОКАЛЬНЫЙ РЕЖИМ";
-
-                      if (
-                          GetSystemTimes(
-                              out ulong idle,
-                              out ulong kernel,
-                              out ulong user
-                          )
-                      )
-                      {
-                          ulong total =
-                              (kernel - oldKernel)
-                              + (user - oldUser);
-
-                          ulong idleDifference =
-                              idle - oldIdle;
-
-                          if (total > 0)
-                          {
-                              double cpu = Math.Clamp(
-                                  100.0
-                                  * (1.0 - (double)idleDifference / total),
-                                  0,
-                                  100
-                              );
-
-                              CpuLabel.Text =
-                                  $"CPU — {cpu:F0}%";
-
-                              CpuBar.Value = cpu;
-
-                              samples.Enqueue(cpu);
-
-                              if (samples.Count > 60)
-                                  samples.Dequeue();
-
-                              var points = new PointCollection();
-
-                              int i = 0;
-
-                              foreach (double sample in samples)
-                              {
-                                  points.Add(
-                                      new Point(
-                                          i++ * Graph.ActualWidth / 59.0,
-                                          88 - sample * 0.85
-                                      )
-                                  );
-                              }
-
-                              CpuGraph.Points = points;
-                          }
-
-                          oldIdle = idle;
-                          oldKernel = kernel;
-                          oldUser = user;
-                      }
-
-                      var memory = new MemoryInfo();
-
-                      memory.Length =
-                          (uint)Marshal.SizeOf<MemoryInfo>();
-
-                      if (GlobalMemoryStatusEx(memory))
-                      {
-                          double total =
-                              memory.Total / 1073741824.0;
-
-                          RamLabel.Text =
-                              $"RAM — {memory.Load}% / {total:F1} ГБ";
-
-                          RamBar.Value = memory.Load;
-                      }
-
-                      try
-                      {
-                          var disk = new DriveInfo(
-                              Path.GetPathRoot(
-                                  Environment.SystemDirectory
-                              )
-                          );
-
-                          double used = 100.0
-                              * (disk.TotalSize - disk.AvailableFreeSpace)
-                              / disk.TotalSize;
-
-                          DiskLabel.Text =
-                              $"Диск {disk.Name} — {used:F0}%";
-
-                          DiskBar.Value = used;
-                      }
-                      catch
-                      {
-                          DiskLabel.Text = "Диск недоступен";
-                      }
-                  }
-
-                  private void Launch(string target)
-                  {
-                      try
-                      {
-                          Process.Start(
-                              new ProcessStartInfo(target)
-                              {
-                                  UseShellExecute = true
-                              }
-                          );
-                      }
-                      catch
-                      {
-                          Answer.Text =
-                              "Приложение не удалось открыть.";
-                      }
-                  }
-
-                  private void Home(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      Answer.Text =
-                          "Все локальные системы готовы, сэр.";
-                  }
-
-                  private void Explorer(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      Launch("explorer.exe");
-                  }
-
-                  private void Calculator(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      Launch("calc.exe");
-                  }
-
-                  private void Browser(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      Launch("https://www.google.com");
-                  }
-
-                  private void Phone(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      var result = MessageBox.Show(
-                          "Для сопряжения установите KDE Connect "
-                          + "на обоих устройствах и подтвердите "
-                          + "подключение в домашней сети.\n\n"
-                          + "Открыть официальную страницу загрузки?",
-                          "JARVIS LINK",
-                          MessageBoxButton.YesNo,
-                          MessageBoxImage.Information
-                      );
-
-                      if (result == MessageBoxResult.Yes)
-                      {
-                          Launch("https://kdeconnect.kde.org/download.html");
-                      }
-                  }
-
-                  private void CopyText(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      string value = Input.Text.Trim();
-
-                      if (string.IsNullOrWhiteSpace(value))
-                      {
-                          Answer.Text =
-                              "Введите текст в нижнее поле.";
-                          return;
-                      }
-
-                      try
-                      {
-                          Clipboard.SetText(value);
-
-                          Answer.Text =
-                              "Текст скопирован. Передайте его "
-                              + "через сопряжённое приложение.";
-                      }
-                      catch
-                      {
-                          Answer.Text =
-                              "Буфер обмена временно недоступен.";
-                      }
-                  }
-
-                  private void Diagnostics(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      MessageBox.Show(
-                          $"Компьютер: {Environment.MachineName}\n"
-                          + $"ОС: {Environment.OSVersion}\n"
-                          + $"Логических процессоров: "
-                          + $"{Environment.ProcessorCount}\n"
-                          + $"{CpuLabel.Text}\n"
-                          + $"{RamLabel.Text}\n"
-                          + $"{DiskLabel.Text}\n"
-                          + $"{NetworkStatus.Text}",
-                          "Диагностика JARVIS"
-                      );
-                  }
-
-                  private void Commands(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      MessageBox.Show(
-                          "Привет\n"
-                          + "Который час\n"
-                          + "Какая сегодня дата\n"
-                          + "Открой браузер\n"
-                          + "Открой калькулятор\n"
-                          + "Открой проводник\n"
-                          + "Диагностика\n"
-                          + "Запомни ...\n"
-                          + "Добавь задачу ...\n"
-                          + "Открой память\n"
-                          + "Мой телефон",
-                          "Локальные команды"
-                      );
-                  }
-
-                  private void Programs(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      Answer.Text =
-                          "Доступны команды запуска браузера, "
-                          + "проводника и калькулятора.";
-                  }
-
-                  private void Memory(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      Editor("Память Джарвиса", "memory.txt");
-                  }
-
-                  private void Tasks(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      Editor("Мои задачи", "tasks.txt");
-                  }
-
-                  private void Editor(
-                      string title,
-                      string file
-                  )
-                  {
-                      string path = Path.Combine(folder, file);
-
-                      var dialog = new Window
-                      {
-                          Title = title,
-                          Width = 550,
-                          Height = 500,
-                          Owner = this,
-                          WindowStartupLocation =
-                              WindowStartupLocation.CenterOwner,
-                          Background = new SolidColorBrush(
-                              Color.FromRgb(3, 13, 22)
-                          )
-                      };
-
-                      var panel = new DockPanel
-                      {
-                          Margin = new Thickness(15)
-                      };
-
-                      var editor = new TextBox
-                      {
-                          AcceptsReturn = true,
-                          TextWrapping = TextWrapping.Wrap,
-                          VerticalScrollBarVisibility =
-                              ScrollBarVisibility.Auto
-                      };
-
-                      try
-                      {
-                          editor.Text = File.Exists(path)
-                              ? File.ReadAllText(path)
-                              : "";
-                      }
-                      catch
-                      {
-                          MessageBox.Show("Не удалось прочитать записи.");
-                          return;
-                      }
-
-                      var save = new Button
-                      {
-                          Content = "СОХРАНИТЬ"
-                      };
-
-                      save.Click += (_, _) =>
-                      {
-                          try
-                          {
-                              File.WriteAllText(path, editor.Text);
-                              dialog.Close();
-                              Answer.Text =
-                                  "Информация сохранена, сэр.";
-                          }
-                          catch
-                          {
-                              MessageBox.Show(
-                                  "Не удалось сохранить записи."
-                              );
-                          }
-                      };
-
-                      DockPanel.SetDock(save, Dock.Bottom);
-
-                      panel.Children.Add(save);
-                      panel.Children.Add(editor);
-
-                      dialog.Content = panel;
-                      dialog.ShowDialog();
-                  }
-
-                  private void InputKey(
-                      object sender,
-                      KeyEventArgs e
-                  )
-                  {
-                      if (e.Key == Key.Enter)
-                          ProcessCommand();
-                  }
-
-                  private void Send(
-                      object sender,
-                      RoutedEventArgs e
-                  )
-                  {
-                      ProcessCommand();
-                  }
-
-                  private void ProcessCommand()
-                  {
-                      string original = Input.Text.Trim();
-
-                      if (original.Length == 0) return;
-
-                      Input.Clear();
-
-                      string q = original
-                          .ToLower(ru)
-                          .TrimEnd('.', '!', '?');
-
-                      if (q.StartsWith("джарвис, "))
-                      {
-                          original = original.Substring(9);
-                          q = q.Substring(9);
-                      }
-
-                      if (
-                          q.StartsWith("запомни ")
-                          || q.StartsWith("добавь задачу ")
-                      )
-                      {
-                          bool task = q.StartsWith("добавь задачу ");
-
-                          int offset = task
-                              ? "добавь задачу ".Length
-                              : "запомни ".Length;
-
-                          string file = task
-                              ? "tasks.txt"
-                              : "memory.txt";
-
-                          try
-                          {
-                              File.AppendAllText(
-                                  Path.Combine(folder, file),
-                                  "• " + original.Substring(offset)
-                                  + Environment.NewLine
-                              );
-
-                              Answer.Text = task
-                                  ? "Задача добавлена, сэр."
-                                  : "Я запомнил, сэр.";
-                          }
-                          catch
-                          {
-                              Answer.Text =
-                                  "Ошибка сохранения.";
-                          }
-
-                          return;
-                      }
-
-                      switch (q)
-                      {
-                          case "привет":
-                              Answer.Text =
-                                  "К вашим услугам, сэр.";
-                              break;
-
-                          case "который час":
-                              Answer.Text =
-                                  DateTime.Now.ToString("HH:mm");
-                              break;
-
-                          case "какая сегодня дата":
-                              Answer.Text =
-                                  DateTime.Now.ToString(
-                                      "dddd, d MMMM yyyy",
-                                      ru
-                                  );
-                              break;
-
-                          case "открой браузер":
-                              Launch("https://www.google.com");
-                              break;
-
-                          case "открой калькулятор":
-                              Launch("calc.exe");
-                              break;
-
-                          case "открой проводник":
-                              Launch("explorer.exe");
-                              break;
-
-                          case "открой память":
-                              Memory(null, null);
-                              break;
-
-                          case "мои задачи":
-                              Tasks(null, null);
-                              break;
-
-                          case "диагностика":
-                              Diagnostics(null, null);
-                              break;
-
-                          case "мой телефон":
-                              Phone(null, null);
-                              break;
-
-                          default:
-                              Answer.Text =
-                                  "Пока я работаю в локальном режиме. "
-                                  + "Откройте раздел «Команды», сэр.";
-                              break;
-                      }
-                  }
-              }
-          }
-          '@ | Set-Content Desktop/MainWindow.xaml.cs -Encoding utf8
-
-      - name: Compile Windows EXE
-        shell: pwsh
-        run: |
-          dotnet publish Desktop/Jarvis.csproj `
-            -c Release `
-            -r win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true `
-            -p:DebugType=None `
-            -o WindowsOutput
-
-      - name: Upload Windows EXE
-        uses: actions/upload-artifact@v4
-        with:
-          name: JARVIS-30-WINDOWS
-          path: WindowsOutput/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Windows source
-        uses: actions/upload-artifact@v4
-        with:
-          name: JARVIS-30-WINDOWS-SOURCE
-          path: |
-            Desktop/*.cs
-            Desktop/*.xaml
-            Desktop/*.csproj
-          retention-days: 30
-
   android:
-    name: JARVIS MOBILE - Android APK
+
+    name: JARVIS VISION - ANDROID APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
 
     steps:
-      - name: Install Java
+
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Configure Android SDK
+        shell: bash
         run: |
+          set -e
+
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
           "$SDK/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "platform-tools"
 
-      - name: Install Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Create mobile project
+      - name: Create Android project
+        shell: bash
         run: |
-          mkdir -p Mobile/app/src/main/java/com/jarvis/nexus
-          mkdir -p Mobile/app/src/main/res/drawable
+          set -e
+
+          mkdir -p Mobile/app/src/main/java/com/jarvis/vision
+          mkdir -p Mobile/app/src/main/assets
+          mkdir -p Mobile/app/src/main/res/xml
 
           cat > Mobile/settings.gradle <<'EOF'
           pluginManagement {
@@ -1220,7 +69,7 @@ jobs:
               }
           }
 
-          rootProject.name = "JarvisNexus"
+          rootProject.name = 'JarvisVision'
           include ':app'
           EOF
 
@@ -1231,8 +80,9 @@ jobs:
           EOF
 
           cat > Mobile/gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8
           android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          org.gradle.jvmargs=-Xmx3072m -Dfile.encoding=UTF-8
           EOF
 
           cat > Mobile/app/build.gradle <<'EOF'
@@ -1241,81 +91,110 @@ jobs:
           }
 
           android {
-              namespace 'com.jarvis.nexus'
+              namespace 'com.jarvis.vision'
               compileSdk 35
 
               defaultConfig {
-                  applicationId 'com.jarvis.nexus'
+                  applicationId 'com.jarvis.vision'
                   minSdk 26
                   targetSdk 35
-                  versionCode 3001
-                  versionName '30.0-alpha1'
+
+                  versionCode 3002
+                  versionName '30.0-alpha2-test'
               }
 
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
               }
+
+              packaging {
+                  resources {
+                      excludes += [
+                          'META-INF/DEPENDENCIES',
+                          'META-INF/LICENSE',
+                          'META-INF/NOTICE'
+                      ]
+                  }
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.core:core:1.13.1'
+              implementation 'com.alphacephei:vosk-android:0.3.47@aar'
+              implementation 'net.java.dev.jna:jna:5.13.0@aar'
           }
           EOF
 
-          cat > Mobile/app/src/main/res/drawable/icon.xml <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
+      - name: Download Russian offline voice model
+        shell: bash
+        run: |
+          set -e
 
-              <path
-                  android:fillColor="#03111E"
-                  android:pathData="M0,0H108V108H0Z"/>
+          curl -fL --retry 4 \
+            "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" \
+            -o russian.zip
 
-              <path
-                  android:fillColor="#00000000"
-                  android:strokeColor="#20DDFF"
-                  android:strokeWidth="4"
-                  android:pathData="M54,10 A44,44 0,1 1,53.99 10"/>
+          unzip -q russian.zip
 
-              <path
-                  android:fillColor="#00000000"
-                  android:strokeColor="#108FB4"
-                  android:strokeWidth="7"
-                  android:pathData="M54,22 A32,32 0,1 1,53.99 22"/>
+          mv vosk-model-small-ru-0.22 \
+             Mobile/app/src/main/assets/model
 
-              <path
-                  android:fillColor="#7DF5FF"
-                  android:pathData="M34,40 L74,40 L54,76 Z"/>
+          test -f Mobile/app/src/main/assets/model/am/final.mdl
 
-          </vector>
-          EOF
+          echo "Russian voice model installed"
 
+      - name: Create Android Manifest
+        shell: bash
+        run: |
           cat > Mobile/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
+              <uses-feature
+                  android:name="android.hardware.microphone"
+                  android:required="false"/>
+
+              <uses-feature
+                  android:name="android.hardware.camera"
+                  android:required="false"/>
+
               <queries>
-                  <package android:name="org.kde.kdeconnect_tp"/>
-                  <package android:name="com.exteragram.messenger"/>
                   <package android:name="org.telegram.messenger"/>
-                  <package android:name="com.google.android.youtube"/>
+                  <package android:name="com.exteragram.messenger"/>
 
                   <intent>
                       <action android:name="android.intent.action.TTS_SERVICE"/>
                   </intent>
+
+                  <intent>
+                      <action android:name="android.media.action.IMAGE_CAPTURE"/>
+                  </intent>
               </queries>
 
               <application
-                  android:label="JARVIS NEXUS 30"
+                  android:allowBackup="false"
+                  android:label="JARVIS VISION"
                   android:theme="@android:style/Theme.Material.NoActionBar"
-                  android:icon="@drawable/icon"
-                  android:allowBackup="false">
+                  android:usesCleartextTraffic="false">
+
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.files"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/file_paths"/>
+                  </provider>
 
                   <activity
                       android:name=".MainActivity"
-                      android:exported="true"
-                      android:windowSoftInputMode="adjustResize">
+                      android:exported="true">
 
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
@@ -1329,1327 +208,1616 @@ jobs:
           </manifest>
           EOF
 
-      - name: Create animated mobile reactor
+          cat > Mobile/app/src/main/res/xml/file_paths.xml <<'EOF'
+          <paths>
+              <cache-path name="photos" path="photos/"/>
+          </paths>
+          EOF
+
+      - name: Create Android offline voice engine
+        shell: bash
         run: |
-          cat > Mobile/app/src/main/java/com/jarvis/nexus/Reactor.java <<'EOF'
-          package com.jarvis.nexus;
+          cat > Mobile/app/src/main/java/com/jarvis/vision/OfflineEar.java <<'EOF'
+          package com.jarvis.vision;
 
           import android.content.Context;
-          import android.graphics.*;
-          import android.os.SystemClock;
-          import android.view.View;
+          import android.content.res.AssetManager;
+          import android.media.AudioFormat;
+          import android.media.AudioRecord;
+          import android.media.MediaRecorder;
+          import android.os.Handler;
+          import android.os.Looper;
 
-          public class Reactor extends View {
+          import org.json.JSONObject;
+          import org.vosk.Model;
+          import org.vosk.Recognizer;
 
-              Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
 
-              int cyan = Color.parseColor("#28DFFF");
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
 
-              public Reactor(Context context) {
-                  super(context);
+          public class OfflineEar {
+
+              public interface Listener {
+                  void status(String value);
+                  void speech(String value);
               }
 
-              @Override
-              protected void onDraw(Canvas c) {
+              private final Context context;
+              private final Listener listener;
 
-                  super.onDraw(c);
+              private final Handler main =
+                      new Handler(Looper.getMainLooper());
 
-                  float radius =
-                      Math.min(getWidth(), getHeight()) * 0.45f;
+              private final ExecutorService worker =
+                      Executors.newSingleThreadExecutor();
 
-                  if (radius <= 0) return;
+              private volatile boolean running = false;
+              private volatile boolean destroyed = false;
+              private volatile boolean ready = false;
 
-                  float time =
-                      (SystemClock.uptimeMillis() % 360000L) / 1000f;
+              private Model model;
 
-                  c.save();
+              public OfflineEar(Context context, Listener listener) {
+                  this.context = context.getApplicationContext();
+                  this.listener = listener;
+              }
 
-                  c.translate(
-                      getWidth() / 2f,
-                      getHeight() / 2f
-                  );
+              private void status(String text) {
+                  main.post(() -> {
+                      if (!destroyed) listener.status(text);
+                  });
+              }
 
-                  p.setShader(null);
-                  p.setStyle(Paint.Style.STROKE);
-                  p.setColor(cyan);
-                  p.setAlpha(130);
-                  p.setStrokeWidth(radius * 0.005f);
+              private void speech(String text) {
+                  main.post(() -> {
+                      if (!destroyed && running) {
+                          listener.speech(text);
+                      }
+                  });
+              }
 
-                  c.drawCircle(0, 0, radius, p);
-                  c.drawCircle(0, 0, radius * 0.94f, p);
+              public void prepare() {
 
-                  c.save();
-                  c.rotate(time * 6f);
+                  worker.execute(() -> {
 
-                  for (int i = 0; i < 120; i++) {
+                      try {
 
-                      boolean large = i % 5 == 0;
+                          status("Загрузка русского речевого модуля...");
 
-                      p.setAlpha(large ? 225 : 80);
+                          File target = new File(
+                                  context.getFilesDir(),
+                                  "vosk-ru-022"
+                          );
 
-                      p.setStrokeWidth(
-                          large
-                          ? radius * 0.007f
-                          : radius * 0.003f
-                      );
+                          File marker = new File(target, ".ready");
 
-                      c.drawLine(
-                          0,
-                          -radius * 0.91f,
-                          0,
-                          -radius * (large ? 0.82f : 0.87f),
-                          p
-                      );
+                          if (!marker.exists()) {
 
-                      c.rotate(3);
+                              copyAssets("model", target);
+
+                              if (!marker.createNewFile()
+                                      && !marker.exists()) {
+
+                                  throw new Exception(
+                                          "Не удалось сохранить модель"
+                                  );
+                              }
+                          }
+
+                          model = new Model(target.getAbsolutePath());
+
+                          ready = true;
+
+                          status("VOSK ONLINE • Речь работает офлайн");
+
+                      } catch (Throwable e) {
+
+                          status("Ошибка Vosk: " + e.getMessage());
+                      }
+                  });
+              }
+
+              private void copyAssets(
+                      String path,
+                      File destination
+              ) throws Exception {
+
+                  AssetManager assets = context.getAssets();
+
+                  String[] children = assets.list(path);
+
+                  if (children != null && children.length > 0) {
+
+                      if (!destination.exists()
+                              && !destination.mkdirs()) {
+
+                          throw new Exception(
+                                  "Не удалось создать каталог модели"
+                          );
+                      }
+
+                      for (String child : children) {
+
+                          copyAssets(
+                                  path + "/" + child,
+                                  new File(destination, child)
+                          );
+                      }
+
+                  } else {
+
+                      try (
+                          InputStream input = assets.open(path);
+                          FileOutputStream output =
+                                  new FileOutputStream(destination)
+                      ) {
+
+                          byte[] buffer = new byte[16384];
+
+                          int count;
+
+                          while ((count = input.read(buffer)) != -1) {
+                              output.write(buffer, 0, count);
+                          }
+                      }
+                  }
+              }
+
+              public boolean isRunning() {
+                  return running;
+              }
+
+              public synchronized void start() {
+
+                  if (destroyed || running) return;
+
+                  if (!ready) {
+
+                      status("Дождитесь загрузки модели");
+                      return;
                   }
 
-                  c.restore();
+                  running = true;
 
-                  c.save();
-                  c.rotate(-time * 14f);
+                  worker.execute(() -> {
 
-                  float ring = radius * 0.76f;
+                      AudioRecord microphone = null;
+                      Recognizer recognizer = null;
 
-                  p.setAlpha(255);
-                  p.setStrokeWidth(radius * 0.033f);
+                      try {
 
-                  RectF oval = new RectF(
-                      -ring, -ring, ring, ring
-                  );
+                          int size = AudioRecord.getMinBufferSize(
+                                  16000,
+                                  AudioFormat.CHANNEL_IN_MONO,
+                                  AudioFormat.ENCODING_PCM_16BIT
+                          );
 
-                  for (int i = 0; i < 8; i++) {
+                          if (size <= 0) {
+                              throw new Exception(
+                                      "Микрофон не поддерживает 16 кГц"
+                              );
+                          }
 
-                      c.drawArc(
-                          oval,
-                          i * 45,
-                          29,
-                          false,
-                          p
-                      );
+                          microphone = new AudioRecord(
+                                  MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                                  16000,
+                                  AudioFormat.CHANNEL_IN_MONO,
+                                  AudioFormat.ENCODING_PCM_16BIT,
+                                  Math.max(size * 2, 8192)
+                          );
+
+                          if (microphone.getState()
+                                  != AudioRecord.STATE_INITIALIZED) {
+
+                              throw new Exception(
+                                      "Микрофон недоступен"
+                              );
+                          }
+
+                          recognizer = new Recognizer(model, 16000.0f);
+
+                          microphone.startRecording();
+
+                          status("Слушаю • Автономный режим");
+
+                          byte[] audio = new byte[4096];
+
+                          while (running && !destroyed) {
+
+                              int count = microphone.read(
+                                      audio,
+                                      0,
+                                      audio.length
+                              );
+
+                              if (count < 0) {
+                                  throw new Exception(
+                                          "Ошибка записи: " + count
+                                  );
+                              }
+
+                              if (count > 0 && recognizer.acceptWaveForm(
+                                      audio,
+                                      count
+                              )) {
+
+                                  JSONObject result = new JSONObject(
+                                          recognizer.getResult()
+                                  );
+
+                                  String text = result.optString(
+                                          "text",
+                                          ""
+                                  ).trim();
+
+                                  if (!text.isEmpty()) {
+                                      speech(text);
+                                  }
+                              }
+                          }
+
+                      } catch (Throwable e) {
+
+                          status("Ошибка слуха: " + e.getMessage());
+
+                      } finally {
+
+                          running = false;
+
+                          if (microphone != null) {
+
+                              try {
+                                  microphone.stop();
+                              } catch (Exception ignored) {}
+
+                              microphone.release();
+                          }
+
+                          if (recognizer != null) {
+                              recognizer.close();
+                          }
+                      }
+                  });
+              }
+
+              public synchronized void stop() {
+
+                  running = false;
+
+                  status("Микрофон выключен");
+              }
+
+              public void destroy() {
+
+                  destroyed = true;
+                  running = false;
+
+                  worker.execute(() -> {
+
+                      if (model != null) {
+                          model.close();
+                          model = null;
+                      }
+                  });
+
+                  worker.shutdown();
+              }
+          }
+          EOF
+
+      - name: Create Android AI Vision
+        shell: bash
+        run: |
+          cat > Mobile/app/src/main/java/com/jarvis/vision/Vision.java <<'EOF'
+          package com.jarvis.vision;
+
+          import android.graphics.Bitmap;
+          import android.util.Base64;
+
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          import java.io.ByteArrayOutputStream;
+          import java.io.InputStream;
+          import java.io.OutputStream;
+
+          import java.net.URL;
+          import java.nio.charset.StandardCharsets;
+
+          import javax.net.ssl.HttpsURLConnection;
+
+          public class Vision {
+
+              public static String analyze(
+                      Bitmap image,
+                      String question,
+                      String key,
+                      String model
+              ) throws Exception {
+
+                  if (image == null) {
+
+                      return "Сначала выберите фотографию.";
                   }
 
-                  c.restore();
+                  if (key == null || key.trim().isEmpty()) {
 
-                  c.save();
-                  c.rotate(time * 10f);
-
-                  p.setStyle(Paint.Style.FILL);
-                  p.setAlpha(180);
-
-                  for (int i = 0; i < 12; i++) {
-
-                      c.drawRoundRect(
-                          -radius * 0.055f,
-                          -radius * 0.66f,
-                          radius * 0.055f,
-                          -radius * 0.49f,
-                          6, 6, p
-                      );
-
-                      c.rotate(30);
+                      return "Введите Gemini API key.";
                   }
 
-                  c.restore();
+                  if (!model.matches("[a-zA-Z0-9._-]+")) {
 
-                  p.setStyle(Paint.Style.STROKE);
-                  p.setStrokeWidth(radius * 0.008f);
-                  p.setAlpha(220);
+                      return "Неверное имя модели.";
+                  }
 
-                  c.drawCircle(0, 0, radius * 0.43f, p);
+                  ByteArrayOutputStream bytes =
+                          new ByteArrayOutputStream();
 
-                  float glow =
-                      radius * (
-                          0.38f
-                          + 0.023f * (float)Math.sin(time * 3)
+                  image.compress(
+                          Bitmap.CompressFormat.JPEG,
+                          88,
+                          bytes
+                  );
+
+                  String encoded = Base64.encodeToString(
+                          bytes.toByteArray(),
+                          Base64.NO_WRAP
+                  );
+
+                  JSONObject photo = new JSONObject();
+
+                  photo.put("mime_type", "image/jpeg");
+                  photo.put("data", encoded);
+
+                  JSONArray parts = new JSONArray();
+
+                  parts.put(
+                          new JSONObject().put(
+                                  "text",
+                                  "Ты Джарвис, русскоязычный помощник. "
+                                  + "Отвечай точно и понятно. "
+                                  + "Не придумывай нечитаемый текст. "
+                                  + "Если условие не видно, сообщи об этом. "
+                                  + "Запрос пользователя: "
+                                  + question
+                          )
+                  );
+
+                  parts.put(
+                          new JSONObject().put("inline_data", photo)
+                  );
+
+                  JSONObject content = new JSONObject();
+
+                  content.put("role", "user");
+                  content.put("parts", parts);
+
+                  JSONObject body = new JSONObject();
+
+                  body.put(
+                          "contents",
+                          new JSONArray().put(content)
+                  );
+
+                  String endpoint =
+                          "https://generativelanguage.googleapis.com/"
+                          + "v1beta/models/"
+                          + model
+                          + ":generateContent";
+
+                  HttpsURLConnection connection =
+                          (HttpsURLConnection)
+                          new URL(endpoint).openConnection();
+
+                  try {
+
+                      connection.setRequestMethod("POST");
+
+                      connection.setRequestProperty(
+                              "Content-Type",
+                              "application/json"
                       );
 
-                  p.setStyle(Paint.Style.FILL);
-                  p.setAlpha(255);
+                      connection.setRequestProperty(
+                              "x-goog-api-key",
+                              key.trim()
+                      );
 
-                  p.setShader(
-                      new RadialGradient(
-                          0, 0, glow,
-                          new int[]{
-                              Color.WHITE,
-                              cyan,
-                              Color.parseColor("#00304A"),
-                              Color.TRANSPARENT
-                          },
-                          new float[]{
-                              0, 0.5f, 0.9f, 1
-                          },
-                          Shader.TileMode.CLAMP
-                      )
-                  );
+                      connection.setConnectTimeout(20000);
+                      connection.setReadTimeout(90000);
+                      connection.setDoOutput(true);
 
-                  c.drawCircle(0, 0, glow, p);
-                  p.setShader(null);
+                      try (
+                          OutputStream output =
+                                  connection.getOutputStream()
+                      ) {
 
-                  Path triangle = new Path();
+                          output.write(
+                                  body.toString().getBytes(
+                                          StandardCharsets.UTF_8
+                                  )
+                          );
+                      }
 
-                  triangle.moveTo(
-                      -radius * 0.19f,
-                      -radius * 0.12f
-                  );
+                      int code = connection.getResponseCode();
 
-                  triangle.lineTo(
-                      radius * 0.19f,
-                      -radius * 0.12f
-                  );
+                      if (code != 200) {
 
-                  triangle.lineTo(
-                      0,
-                      radius * 0.21f
-                  );
+                          return "Gemini HTTP " + code
+                                  + ". Проверьте ключ, модель и лимиты.";
+                      }
 
-                  triangle.close();
+                      String response;
 
-                  p.setColor(Color.WHITE);
-                  p.setStyle(Paint.Style.STROKE);
-                  p.setStrokeWidth(radius * 0.009f);
+                      try (
+                          InputStream input =
+                                  connection.getInputStream();
 
-                  c.drawPath(triangle, p);
+                          ByteArrayOutputStream data =
+                                  new ByteArrayOutputStream()
+                      ) {
 
-                  c.restore();
+                          byte[] buffer = new byte[8192];
 
-                  if (isShown()) {
-                      postInvalidateDelayed(40);
+                          int length;
+
+                          while ((length = input.read(buffer)) != -1) {
+
+                              data.write(buffer, 0, length);
+                          }
+
+                          response = data.toString("UTF-8");
+                      }
+
+                      JSONObject result = new JSONObject(response);
+
+                      JSONArray candidates =
+                              result.optJSONArray("candidates");
+
+                      if (candidates == null
+                              || candidates.length() == 0) {
+
+                          return "Модель не вернула ответ.";
+                      }
+
+                      JSONArray answerParts = candidates
+                              .getJSONObject(0)
+                              .getJSONObject("content")
+                              .getJSONArray("parts");
+
+                      StringBuilder answer = new StringBuilder();
+
+                      for (int i = 0; i < answerParts.length(); i++) {
+
+                          JSONObject part =
+                                  answerParts.getJSONObject(i);
+
+                          if (!part.optBoolean("thought", false)) {
+
+                              answer.append(
+                                      part.optString("text", "")
+                              );
+                          }
+                      }
+
+                      return answer.length() > 0
+                              ? answer.toString()
+                              : "Нет текстового ответа.";
+
+                  } finally {
+
+                      connection.disconnect();
                   }
               }
           }
           EOF
 
-      - name: Create Android application
+      - name: Create Android main interface
+        shell: bash
         run: |
-          cat > Mobile/app/src/main/java/com/jarvis/nexus/MainActivity.java <<'EOF'
-          package com.jarvis.nexus;
+          cat > Mobile/app/src/main/java/com/jarvis/vision/MainActivity.java <<'EOF'
+          package com.jarvis.vision;
 
-          import android.app.*;
-          import android.content.*;
-          import android.graphics.*;
+          import android.Manifest;
+          import android.app.Activity;
+          import android.app.AlertDialog;
+
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
           import android.graphics.drawable.GradientDrawable;
+
           import android.media.AudioManager;
-          import android.net.*;
-          import android.os.*;
-          import android.provider.Settings;
-          import android.speech.RecognizerIntent;
+          import android.net.Uri;
+
+          import android.os.BatteryManager;
+          import android.os.Bundle;
+          import android.os.SystemClock;
+
+          import android.provider.MediaStore;
+
           import android.speech.tts.TextToSpeech;
-          import android.view.*;
-          import android.widget.*;
-          import java.util.*;
+          import android.text.InputType;
+
+          import android.view.Gravity;
+          import android.view.View;
+
+          import android.widget.Button;
+          import android.widget.CheckBox;
+          import android.widget.EditText;
+          import android.widget.ImageView;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+
+          import androidx.core.content.FileProvider;
+
+          import java.io.File;
+          import java.io.InputStream;
+
           import java.text.SimpleDateFormat;
+
+          import java.util.Date;
+          import java.util.Locale;
 
           public class MainActivity extends Activity {
 
-              LinearLayout root;
-              LinearLayout page;
-              LinearLayout nav;
+              private static final int GALLERY = 10;
+              private static final int CAMERA = 11;
+              private static final int MICROPHONE = 12;
 
-              ScrollView scroll;
+              private static final int BG =
+                      Color.rgb(3, 13, 22);
 
-              TextView clock;
-              TextView info;
-              TextView answer;
+              private static final int CARD =
+                      Color.rgb(9, 31, 45);
 
-              SharedPreferences prefs;
+              private static final int CYAN =
+                      Color.rgb(41, 223, 255);
 
-              TextToSpeech tts;
+              private static final int WHITE =
+                      Color.rgb(225, 246, 255);
 
-              boolean voiceReady;
+              private LinearLayout root;
 
-              Handler handler = new Handler(Looper.getMainLooper());
+              private TextView status;
+              private TextView recognized;
+              private TextView answer;
 
-              Locale ru = new Locale("ru", "RU");
+              private ImageView preview;
 
-              int bg = Color.parseColor("#030D16");
-              int cyan = Color.parseColor("#29DFFF");
-              int panel = Color.parseColor("#091F2D");
-              int border = Color.parseColor("#16546B");
-              int white = Color.parseColor("#DEFAFF");
-              int muted = Color.parseColor("#91AFC3");
+              private EditText keyField;
+              private EditText modelField;
+              private EditText question;
 
-              int tab = 0;
+              private CheckBox wakeMode;
+              private CheckBox voiceMode;
 
-              int dp(int value) {
+              private OfflineEar ear;
+              private TextToSpeech tts;
 
-                  return Math.round(
-                      value * getResources()
-                          .getDisplayMetrics().density
-                  );
-              }
+              private boolean ttsReady = false;
+              private boolean analyzing = false;
+
+              private Bitmap photo;
+              private Uri cameraUri;
+
+              private long awakeUntil = 0;
+
+              private final Locale russian =
+                      new Locale("ru", "RU");
 
               @Override
               protected void onCreate(Bundle state) {
 
                   super.onCreate(state);
 
-                  prefs = getSharedPreferences(
-                      "nexus",
-                      MODE_PRIVATE
-                  );
+                  getWindow().setStatusBarColor(BG);
+                  getWindow().setNavigationBarColor(BG);
+
+                  ScrollView scroll = new ScrollView(this);
+
+                  scroll.setBackgroundColor(BG);
+                  scroll.setFitsSystemWindows(true);
 
                   root = new LinearLayout(this);
+
                   root.setOrientation(LinearLayout.VERTICAL);
-                  root.setBackgroundColor(bg);
 
-                  setContentView(root);
-
-                  root.setOnApplyWindowInsetsListener(
-                      (v, insets) -> {
-
-                          root.setPadding(
-                              0,
-                              insets.getSystemWindowInsetTop(),
-                              0,
-                              insets.getSystemWindowInsetBottom()
-                          );
-
-                          return insets.consumeSystemWindowInsets();
-                      }
+                  root.setPadding(
+                          dp(18),
+                          dp(25),
+                          dp(18),
+                          dp(40)
                   );
 
-                  TextView top = text(
-                      root,
-                      "◉  J.A.R.V.I.S.    //    NEXUS 30",
-                      20,
-                      cyan
+                  scroll.addView(root);
+
+                  setContentView(scroll);
+
+                  label(
+                          "◉  J.A.R.V.I.S.",
+                          28,
+                          CYAN,
+                          true
                   );
 
-                  top.setGravity(Gravity.CENTER);
-                  top.setBackgroundColor(panel);
-
-                  scroll = new ScrollView(this);
-
-                  root.addView(
-                      scroll,
-                      new LinearLayout.LayoutParams(-1, 0, 1)
+                  label(
+                          "NEXUS OS  //  VISION & VOICE",
+                          13,
+                          Color.LTGRAY,
+                          true
                   );
 
-                  page = new LinearLayout(this);
-                  page.setOrientation(LinearLayout.VERTICAL);
-
-                  page.setPadding(
-                      dp(15), dp(10),
-                      dp(15), dp(22)
+                  label(
+                          "◎",
+                          105,
+                          CYAN,
+                          true
                   );
 
-                  scroll.addView(page);
-
-                  nav = new LinearLayout(this);
-                  nav.setBackgroundColor(panel);
-
-                  root.addView(
-                      nav,
-                      new LinearLayout.LayoutParams(-1, -2)
+                  label(
+                          "Добро пожаловать, сэр.",
+                          22,
+                          WHITE,
+                          true
                   );
 
-                  String[] labels = {
-                      "Дом", "Чат", "Дела", "Память", "Ещё"
-                  };
+                  status = label(
+                          "Инициализация систем...",
+                          15,
+                          CYAN,
+                          true
+                  );
 
-                  for (int i = 0; i < labels.length; i++) {
+                  recognized = label(
+                          "Распознанная речь появится здесь",
+                          15,
+                          WHITE,
+                          false
+                  );
 
-                      final int position = i;
+                  wakeMode = check(
+                          "Активация словом «Джарвис»",
+                          false
+                  );
 
-                      Button b = new Button(this);
+                  voiceMode = check(
+                          "Голосовые ответы",
+                          true
+                  );
 
-                      b.setText(labels[i]);
-                      b.setAllCaps(false);
-                      b.setTextSize(12);
-                      b.setSingleLine(true);
-                      b.setMinWidth(0);
-                      b.setMinimumWidth(0);
-                      b.setPadding(0, 0, 0, 0);
-                      b.setTextColor(cyan);
-                      b.setBackgroundColor(panel);
+                  button(
+                          "ВКЛЮЧИТЬ АВТОНОМНЫЙ СЛУХ",
+                          this::startEar
+                  );
 
-                      b.setOnClickListener(
-                          v -> show(position)
-                      );
+                  button(
+                          "СТОП",
+                          () -> {
 
-                      nav.addView(
-                          b,
-                          new LinearLayout.LayoutParams(
-                              0,
-                              dp(62),
-                              1
-                          )
-                      );
-                  }
+                              ear.stop();
 
-                  tts = new TextToSpeech(
-                      this,
-                      result -> {
+                              if (tts != null) tts.stop();
 
-                          if (result == TextToSpeech.SUCCESS) {
-
-                              voiceReady =
-                                  tts.setLanguage(ru) >= 0;
-
-                              tts.setSpeechRate(0.98f);
-                              tts.setPitch(0.95f);
+                              awakeUntil = 0;
                           }
-                      }
                   );
 
-                  show(0);
-                  handler.post(ticker);
-              }
-
-              GradientDrawable box(int color) {
-
-                  GradientDrawable d = new GradientDrawable();
-
-                  d.setColor(color);
-                  d.setCornerRadius(dp(18));
-                  d.setStroke(dp(1), border);
-
-                  return d;
-              }
-
-              TextView text(
-                  LinearLayout parent,
-                  String value,
-                  int size,
-                  int color
-              ) {
-
-                  TextView t = new TextView(this);
-
-                  t.setText(value);
-                  t.setTextColor(color);
-                  t.setTextSize(size);
-
-                  t.setPadding(
-                      dp(10), dp(12),
-                      dp(10), dp(12)
+                  label(
+                          "JARVIS VISION",
+                          22,
+                          CYAN,
+                          true
                   );
 
-                  parent.addView(
-                      t,
-                      new LinearLayout.LayoutParams(-1, -2)
+                  preview = new ImageView(this);
+
+                  preview.setBackgroundColor(CARD);
+
+                  preview.setScaleType(
+                          ImageView.ScaleType.FIT_CENTER
                   );
 
-                  return t;
-              }
-
-              TextView center(
-                  String value,
-                  int size,
-                  int color
-              ) {
-
-                  TextView t = text(page, value, size, color);
-
-                  t.setGravity(Gravity.CENTER);
-
-                  return t;
-              }
-
-              Button button(String title, Runnable action) {
-
-                  Button b = new Button(this);
-
-                  b.setText(title);
-                  b.setTextColor(cyan);
-                  b.setTextSize(15);
-                  b.setAllCaps(false);
-                  b.setMinHeight(dp(57));
-
-                  b.setBackground(box(panel));
-
-                  b.setOnClickListener(
-                      v -> action.run()
-                  );
-
-                  LinearLayout.LayoutParams lp =
-                      new LinearLayout.LayoutParams(-1, -2);
-
-                  lp.setMargins(0, dp(5), 0, dp(5));
-
-                  page.addView(b, lp);
-
-                  return b;
-              }
-
-              EditText field(String hint) {
-
-                  EditText e = new EditText(this);
-
-                  e.setHint(hint);
-                  e.setHintTextColor(muted);
-                  e.setTextColor(white);
-                  e.setTextSize(16);
-                  e.setBackground(box(bg));
-
-                  e.setPadding(
-                      dp(15), dp(16),
-                      dp(15), dp(16)
-                  );
-
-                  page.addView(
-                      e,
-                      new LinearLayout.LayoutParams(-1, -2)
-                  );
-
-                  return e;
-              }
-
-              String time(String pattern) {
-
-                  return new SimpleDateFormat(
-                      pattern, ru
-                  ).format(new Date());
-              }
-
-              int battery() {
-
-                  BatteryManager bm =
-                      (BatteryManager)getSystemService(
-                          BATTERY_SERVICE
-                      );
-
-                  return bm.getIntProperty(
-                      BatteryManager.BATTERY_PROPERTY_CAPACITY
-                  );
-              }
-
-              boolean online() {
-
-                  ConnectivityManager cm =
-                      (ConnectivityManager)getSystemService(
-                          CONNECTIVITY_SERVICE
-                      );
-
-                  NetworkCapabilities c =
-                      cm.getNetworkCapabilities(
-                          cm.getActiveNetwork()
-                      );
-
-                  return c != null
-                      && c.hasCapability(
-                          NetworkCapabilities
-                              .NET_CAPABILITY_VALIDATED
-                      );
-              }
-
-              Runnable ticker = new Runnable() {
-
-                  @Override
-                  public void run() {
-
-                      if (clock != null) {
-                          clock.setText(time("HH:mm:ss"));
-                      }
-
-                      if (info != null) {
-
-                          info.setText(
-                              "ЗАРЯД " + battery() + "%    •    "
-                              + (online()
-                                  ? "СЕТЬ АКТИВНА"
-                                  : "ОФЛАЙН")
-                          );
-                      }
-
-                      handler.postDelayed(this, 1000);
-                  }
-              };
-
-              void show(int index) {
-
-                  tab = index;
-
-                  page.removeAllViews();
-
-                  clock = null;
-                  info = null;
-                  answer = null;
-
-                  for (int i = 0; i < nav.getChildCount(); i++) {
-
-                      Button b =
-                          (Button)nav.getChildAt(i);
-
-                      b.setTextColor(
-                          i == index ? cyan : muted
-                      );
-
-                      b.setBackgroundColor(
-                          i == index
-                          ? Color.parseColor("#10364A")
-                          : panel
-                      );
-                  }
-
-                  switch (index) {
-
-                      case 0: home(); break;
-                      case 1: chat(); break;
-                      case 2: editor("tasks", "ЦЕНТР ЗАДАЧ"); break;
-                      case 3: editor("memory", "БАНК ПАМЯТИ"); break;
-                      case 4: settings(); break;
-                  }
-
-                  scroll.post(() -> scroll.scrollTo(0, 0));
-              }
-
-              void home() {
-
-                  center(
-                      "N E X U S   //   A L P H A   1",
-                      13,
-                      cyan
-                  );
-
-                  clock = center(
-                      time("HH:mm:ss"),
-                      39,
-                      white
-                  );
-
-                  center(
-                      time("EEEE, d MMMM yyyy"),
-                      16,
-                      muted
-                  );
-
-                  Reactor reactor = new Reactor(this);
-
-                  reactor.setOnClickListener(
-                      v -> listen()
-                  );
-
-                  page.addView(
-                      reactor,
-                      new LinearLayout.LayoutParams(
-                          -1,
-                          dp(225)
-                      )
-                  );
-
-                  int h = Calendar.getInstance()
-                      .get(Calendar.HOUR_OF_DAY);
-
-                  String greeting =
-                      h < 5 ? "Доброй ночи" :
-                      h < 12 ? "Доброе утро" :
-                      h < 18 ? "Добрый день" :
-                      "Добрый вечер";
-
-                  center(
-                      greeting + ", сэр.",
-                      24,
-                      white
-                  );
-
-                  info = center(
-                      "ЗАРЯД " + battery() + "%",
-                      14,
-                      cyan
-                  );
-
-                  answer = center(
-                      "Локальные системы готовы.",
-                      15,
-                      muted
-                  );
-
-                  Button voice = button(
-                      "🎙 НАЖМИ И ГОВОРИ",
-                      this::listen
-                  );
-
-                  voice.setTextColor(bg);
-                  voice.setBackground(box(cyan));
-                  voice.setTextSize(18);
-                  voice.setMinHeight(dp(65));
-
-                  button("🖥 МОЙ КОМПЬЮТЕР", this::link);
-
-                  button("🎵 УПРАВЛЕНИЕ МУЗЫКОЙ", this::music);
-
-                  button("⚡ БЫСТРЫЕ КОМАНДЫ", this::commands);
-
-                  button("■ ОСТАНОВИТЬ ГОЛОС", () -> {
-                      if (tts != null) tts.stop();
-                  });
-              }
-
-              void chat() {
-
-                  center("ЛОКАЛЬНЫЕ КОМАНДЫ", 21, cyan);
-
-                  answer = text(
-                      page,
-                      "К вашим услугам, сэр.",
-                      18,
-                      white
-                  );
-
-                  answer.setBackground(box(panel));
-
-                  EditText input = field(
-                      "Напиши Джарвису..."
-                  );
-
-                  button("ОТПРАВИТЬ ➤", () -> {
-
-                      String q =
-                          input.getText().toString().trim();
-
-                      if (!q.isEmpty()) {
-
-                          input.setText("");
-                          process(q);
-                      }
-                  });
-
-                  button("🎙 ГОЛОСОВАЯ КОМАНДА", this::listen);
-
-                  button("СПИСОК КОМАНД", this::commands);
-              }
-
-              void editor(String name, String title) {
-
-                  center(title, 22, cyan);
-
-                  EditText e = field("Введите текст...");
-
-                  e.setGravity(Gravity.TOP);
-                  e.setMinLines(8);
-
-                  e.setText(
-                      prefs.getString(name, "")
-                  );
-
-                  button("СОХРАНИТЬ", () -> {
-
-                      prefs.edit()
-                          .putString(
-                              name,
-                              e.getText().toString()
+                  root.addView(
+                          preview,
+                          new LinearLayout.LayoutParams(
+                                  -1,
+                                  dp(240)
                           )
-                          .apply();
+                  );
 
-                      toast("Сохранено на устройстве");
+                  button(
+                          "СДЕЛАТЬ ФОТО",
+                          this::camera
+                  );
+
+                  button(
+                          "ВЫБРАТЬ ИЗ ГАЛЕРЕИ",
+                          this::gallery
+                  );
+
+                  keyField = input("Gemini API key");
+
+                  keyField.setInputType(
+                          InputType.TYPE_CLASS_TEXT
+                          | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                  );
+
+                  keyField.setSaveEnabled(false);
+
+                  modelField = input("Название модели Gemini");
+
+                  modelField.setText("gemini-2.5-flash");
+
+                  question = input(
+                          "Что сделать с фотографией?"
+                  );
+
+                  button(
+                          "РЕШИТЬ ЗАДАНИЯ",
+                          () -> analyze(
+                                  "Реши все читаемые задания по порядку. "
+                                  + "Укажи номера и объясни решения."
+                          )
+                  );
+
+                  button(
+                          "ТОЛЬКО ОТВЕТЫ",
+                          () -> analyze(
+                                  "Реши задания. Выведи номера и ответы."
+                          )
+                  );
+
+                  button(
+                          "РАСПОЗНАТЬ ТЕКСТ",
+                          () -> analyze(
+                                  "Перепиши весь видимый текст."
+                          )
+                  );
+
+                  button(
+                          "ПЕРЕВЕСТИ",
+                          () -> analyze(
+                                  "Переведи текст изображения на русский."
+                          )
+                  );
+
+                  button(
+                          "ОБЪЯСНИТЬ ИЗОБРАЖЕНИЕ",
+                          () -> analyze(
+                                  "Объясни, что изображено на фотографии."
+                          )
+                  );
+
+                  button(
+                          "ЗАДАТЬ СВОЙ ВОПРОС",
+                          () -> analyze(
+                                  question.getText().toString()
+                          )
+                  );
+
+                  answer = label(
+                          "Системы готовы к работе, сэр.",
+                          17,
+                          WHITE,
+                          false
+                  );
+
+                  answer.setTextIsSelectable(true);
+
+                  button(
+                          "ОЗВУЧИТЬ РЕЗУЛЬТАТ",
+                          () -> speak(
+                                  answer.getText().toString()
+                          )
+                  );
+
+                  button(
+                          "ОЧИСТИТЬ ФОТОГРАФИЮ",
+                          () -> {
+
+                              photo = null;
+                              preview.setImageDrawable(null);
+                              answer.setText("Фотография убрана.");
+                          }
+                  );
+
+                  label(
+                          "Речь обрабатывается локально. "
+                          + "Фотографии отправляются Gemini "
+                          + "только после подтверждения.",
+                          13,
+                          Color.LTGRAY,
+                          false
+                  );
+
+                  tts = new TextToSpeech(this, result -> {
+
+                      if (result == TextToSpeech.SUCCESS) {
+
+                          int language = tts.setLanguage(russian);
+
+                          ttsReady = language >= 0;
+
+                          tts.setSpeechRate(0.98f);
+                          tts.setPitch(0.95f);
+                      }
                   });
 
-                  button("ПОДЕЛИТЬСЯ ТЕКСТОМ", () -> {
+                  ear = new OfflineEar(
+                          this,
+                          new OfflineEar.Listener() {
 
-                      String value =
-                          e.getText().toString().trim();
+                              @Override
+                              public void status(String value) {
 
-                      if (value.isEmpty()) {
-                          toast("Введите текст");
+                                  status.setText(value);
+                              }
+
+                              @Override
+                              public void speech(String value) {
+
+                                  if (tts != null && tts.isSpeaking()) {
+                                      return;
+                                  }
+
+                                  recognized.setText(
+                                          "Вы: " + value
+                                  );
+
+                                  command(value);
+                              }
+                          }
+                  );
+
+                  ear.prepare();
+              }
+
+              private int dp(int value) {
+
+                  return Math.round(
+                          value * getResources()
+                          .getDisplayMetrics().density
+                  );
+              }
+
+              private TextView label(
+                      String value,
+                      int size,
+                      int color,
+                      boolean center
+              ) {
+
+                  TextView view = new TextView(this);
+
+                  view.setText(value);
+                  view.setTextColor(color);
+                  view.setTextSize(size);
+
+                  view.setTypeface(
+                          Typeface.SANS_SERIF,
+                          size >= 20
+                                  ? Typeface.BOLD
+                                  : Typeface.NORMAL
+                  );
+
+                  view.setGravity(
+                          center
+                                  ? Gravity.CENTER
+                                  : Gravity.START
+                  );
+
+                  view.setPadding(
+                          dp(8),
+                          dp(10),
+                          dp(8),
+                          dp(10)
+                  );
+
+                  root.addView(view);
+
+                  return view;
+              }
+
+              private EditText input(String hint) {
+
+                  EditText value = new EditText(this);
+
+                  value.setHint(hint);
+
+                  value.setHintTextColor(Color.GRAY);
+                  value.setTextColor(WHITE);
+
+                  value.setPadding(
+                          dp(12),
+                          dp(12),
+                          dp(12),
+                          dp(12)
+                  );
+
+                  root.addView(value);
+
+                  return value;
+              }
+
+              private CheckBox check(
+                      String title,
+                      boolean enabled
+              ) {
+
+                  CheckBox box = new CheckBox(this);
+
+                  box.setText(title);
+                  box.setTextColor(WHITE);
+                  box.setChecked(enabled);
+
+                  root.addView(box);
+
+                  return box;
+              }
+
+              private void button(
+                      String title,
+                      Runnable action
+              ) {
+
+                  Button button = new Button(this);
+
+                  button.setText(title);
+                  button.setTextSize(14);
+                  button.setTextColor(CYAN);
+
+                  GradientDrawable background =
+                          new GradientDrawable();
+
+                  background.setColor(CARD);
+                  background.setCornerRadius(dp(16));
+                  background.setStroke(dp(1), CYAN);
+
+                  button.setBackground(background);
+
+                  button.setOnClickListener(
+                          view -> action.run()
+                  );
+
+                  LinearLayout.LayoutParams params =
+                          new LinearLayout.LayoutParams(
+                                  -1,
+                                  -2
+                          );
+
+                  params.setMargins(
+                          0,
+                          dp(6),
+                          0,
+                          dp(6)
+                  );
+
+                  button.setMinHeight(dp(54));
+
+                  button.setPadding(
+                          dp(10),
+                          dp(12),
+                          dp(10),
+                          dp(12)
+                  );
+
+                  root.addView(button, params);
+              }
+
+              private void startEar() {
+
+                  if (checkSelfPermission(
+                          Manifest.permission.RECORD_AUDIO
+                  ) != PackageManager.PERMISSION_GRANTED) {
+
+                      requestPermissions(
+                              new String[]{
+                                  Manifest.permission.RECORD_AUDIO
+                              },
+                              MICROPHONE
+                      );
+
+                      return;
+                  }
+
+                  ear.start();
+              }
+
+              @Override
+              public void onRequestPermissionsResult(
+                      int request,
+                      String[] permissions,
+                      int[] results
+              ) {
+
+                  super.onRequestPermissionsResult(
+                          request,
+                          permissions,
+                          results
+                  );
+
+                  if (request == MICROPHONE
+                          && results.length > 0
+                          && results[0]
+                          == PackageManager.PERMISSION_GRANTED) {
+
+                      startEar();
+
+                  } else {
+
+                      status.setText(
+                              "Нужно разрешение на микрофон"
+                      );
+                  }
+              }
+
+              private void command(String original) {
+
+                  String text = original
+                          .toLowerCase(russian)
+                          .trim();
+
+                  long now = SystemClock.elapsedRealtime();
+
+                  if (wakeMode.isChecked()) {
+
+                      if (text.matches(
+                              ".*(джарвис|джервис|жарвис).*"
+                      )) {
+
+                          awakeUntil = now + 12000;
+
+                          text = text.replaceAll(
+                                  "джарвис|джервис|жарвис",
+                                  ""
+                          ).trim();
+
+                          if (text.isEmpty()) {
+
+                              reply("Слушаю вас, сэр.");
+                              return;
+                          }
+
+                      } else if (now >= awakeUntil) {
+
+                          return;
+                      }
+                  }
+
+                  if (text.contains("привет")) {
+
+                      reply(
+                              "Здравствуйте, сэр. "
+                              + "Автономные системы функционируют."
+                      );
+
+                  } else if (
+                          text.contains("время")
+                          || text.contains("который час")
+                  ) {
+
+                      reply(
+                              "Сейчас "
+                              + new SimpleDateFormat(
+                                      "HH:mm",
+                                      russian
+                              ).format(new Date())
+                      );
+
+                  } else if (
+                          text.contains("дата")
+                          || text.contains("какой сегодня день")
+                  ) {
+
+                      reply(
+                              new SimpleDateFormat(
+                                      "EEEE, d MMMM yyyy",
+                                      russian
+                              ).format(new Date())
+                      );
+
+                  } else if (
+                          text.contains("заряд")
+                          || text.contains("батарея")
+                  ) {
+
+                      BatteryManager battery =
+                              getSystemService(BatteryManager.class);
+
+                      int level = battery.getIntProperty(
+                              BatteryManager.BATTERY_PROPERTY_CAPACITY
+                      );
+
+                      reply(
+                              "Уровень заряда "
+                              + level
+                              + " процентов."
+                      );
+
+                  } else if (
+                          text.contains("громче")
+                          || text.contains("тише")
+                  ) {
+
+                      AudioManager audio =
+                              getSystemService(AudioManager.class);
+
+                      audio.adjustStreamVolume(
+                              AudioManager.STREAM_MUSIC,
+                              text.contains("громче")
+                                      ? AudioManager.ADJUST_RAISE
+                                      : AudioManager.ADJUST_LOWER,
+                              AudioManager.FLAG_SHOW_UI
+                      );
+
+                      reply("Громкость изменена.");
+
+                  } else if (
+                          text.contains("камер")
+                          || text.contains("фото")
+                  ) {
+
+                      camera();
+
+                  } else if (text.contains("галере")) {
+
+                      gallery();
+
+                  } else if (text.contains("телеграм")) {
+
+                      launch("org.telegram.messenger");
+
+                  } else if (
+                          text.contains("экстера")
+                          || text.contains("экстраграм")
+                  ) {
+
+                      launch("com.exteragram.messenger");
+
+                  } else if (text.startsWith("запомни")) {
+
+                      String note = text
+                              .replaceFirst("запомни", "")
+                              .trim();
+
+                      if (note.isEmpty()) {
+
+                          reply("Что мне запомнить?");
                           return;
                       }
 
-                      share(value);
-                  });
+                      String old = getSharedPreferences(
+                              "jarvis",
+                              MODE_PRIVATE
+                      ).getString("notes", "");
 
-                  button("ОЧИСТИТЬ", () -> {
+                      getSharedPreferences(
+                              "jarvis",
+                              MODE_PRIVATE
+                      ).edit().putString(
+                              "notes",
+                              old + "\n" + note
+                      ).apply();
 
-                      new AlertDialog.Builder(this)
-                          .setTitle("Удалить записи?")
-                          .setPositiveButton(
-                              "Удалить",
-                              (d, w) -> {
+                      reply("Запомнил, сэр.");
 
-                                  prefs.edit()
-                                      .remove(name)
-                                      .apply();
+                  } else if (
+                          text.contains("что ты помнишь")
+                          || text.contains("мои заметки")
+                  ) {
 
-                                  e.setText("");
-                              }
-                          )
-                          .setNegativeButton("Отмена", null)
-                          .show();
-                  });
-              }
-
-              void settings() {
-
-                  center("НАСТРОЙКИ NEXUS", 22, cyan);
-
-                  button("JARVIS LINK", this::link);
-
-                  button("ДИАГНОСТИКА", this::diagnostics);
-
-                  button("БЫСТРЫЕ КОМАНДЫ", this::commands);
-
-                  button("EXTERAGRAM", () -> {
-
-                      openApp("com.exteragram.messenger");
-                  });
-
-                  button("TELEGRAM", () -> {
-
-                      openApp("org.telegram.messenger");
-                  });
-
-                  button("НАСТРОЙКИ ТЕЛЕФОНА", () -> {
-
-                      launch(new Intent(
-                          Settings.ACTION_SETTINGS
-                      ));
-                  });
-
-                  boolean voice =
-                      prefs.getBoolean("voice", true);
-
-                  button(
-                      "ОЗВУЧИВАНИЕ: "
-                      + (voice ? "ВКЛ" : "ВЫКЛ"),
-                      () -> {
-
-                          prefs.edit()
-                              .putBoolean("voice", !voice)
-                              .apply();
-
-                          if (tts != null) tts.stop();
-
-                          show(4);
-                      }
-                  );
-
-                  button("ПРОВЕРИТЬ ГОЛОС", () -> {
-
-                      speak(
-                          "Добрый день, сэр. "
-                          + "Джарвис Нексус готов к работе."
-                      );
-                  });
-
-                  text(
-                      page,
-                      "Задачи и заметки хранятся локально. "
-                      + "Распознавание речи может использовать "
-                      + "интернет через системный сервис Android.",
-                      14,
-                      muted
-                  );
-
-                  center(
-                      "JARVIS NEXUS 30.0 • ALPHA 1",
-                      13,
-                      cyan
-                  );
-              }
-
-              void link() {
-
-                  new AlertDialog.Builder(this)
-                      .setTitle("JARVIS LINK")
-                      .setMessage(
-                          "Для подключения компьютера используйте "
-                          + "KDE Connect на телефоне и ПК.\n\n"
-                          + "Подключите оба устройства к одной "
-                          + "домашней сети и подтвердите сопряжение."
-                      )
-                      .setPositiveButton(
-                          "Открыть",
-                          (d, w) -> {
-
-                              openApp("org.kde.kdeconnect_tp");
-                          }
-                      )
-                      .setNeutralButton(
-                          "Установить",
-                          (d, w) -> {
-
-                              launch(
-                                  new Intent(
-                                      Intent.ACTION_VIEW,
-                                      Uri.parse(
-                                          "https://play.google.com/store/apps/details?id=org.kde.kdeconnect_tp"
-                                      )
-                                  )
-                              );
-                          }
-                      )
-                      .setNegativeButton("Закрыть", null)
-                      .show();
-              }
-
-              void diagnostics() {
-
-                  ActivityManager manager =
-                      (ActivityManager)getSystemService(
-                          ACTIVITY_SERVICE
+                      String notes = getSharedPreferences(
+                              "jarvis",
+                              MODE_PRIVATE
+                      ).getString(
+                              "notes",
+                              "Заметок пока нет."
                       );
 
-                  ActivityManager.MemoryInfo mem =
-                      new ActivityManager.MemoryInfo();
+                      reply(notes);
 
-                  manager.getMemoryInfo(mem);
+                  } else if (
+                          text.contains("выключи микрофон")
+                          || text.contains("перестань слушать")
+                  ) {
 
-                  Intent batteryIntent =
-                      registerReceiver(
-                          null,
-                          new IntentFilter(
-                              Intent.ACTION_BATTERY_CHANGED
-                          )
+                      ear.stop();
+                      reply("Микрофон выключен.");
+
+                  } else if (text.contains("диагностик")) {
+
+                      reply(
+                              "Речевая система активна. "
+                              + "Модель телефона: "
+                              + android.os.Build.MODEL
+                              + ". Android "
+                              + android.os.Build.VERSION.RELEASE
                       );
 
-                  String temp = "Недоступна";
+                  } else {
 
-                  if (batteryIntent != null) {
-
-                      int value = batteryIntent.getIntExtra(
-                          BatteryManager.EXTRA_TEMPERATURE,
-                          Integer.MIN_VALUE
+                      answer.setText(
+                              "Автономная команда пока не поддерживается: "
+                              + text
                       );
-
-                      if (value != Integer.MIN_VALUE) {
-                          temp = (value / 10f) + " °C";
-                      }
                   }
-
-                  String report =
-                      "Устройство: " + Build.MODEL
-                      + "\nAndroid: " + Build.VERSION.RELEASE
-                      + "\nЗаряд: " + battery() + "%"
-                      + "\nТемпература АКБ: " + temp
-                      + "\nОЗУ: "
-                      + String.format(
-                          ru,
-                          "%.1f ГБ",
-                          mem.totalMem / 1073741824.0
-                      )
-                      + "\nСвободно ОЗУ: "
-                      + String.format(
-                          ru,
-                          "%.1f ГБ",
-                          mem.availMem / 1073741824.0
-                      )
-                      + "\nИнтернет: "
-                      + (online() ? "Есть" : "Нет")
-                      + "\nРусский голос: "
-                      + (voiceReady ? "Готов" : "Недоступен");
-
-                  new AlertDialog.Builder(this)
-                      .setTitle("ДИАГНОСТИКА")
-                      .setMessage(report)
-                      .setPositiveButton("Закрыть", null)
-                      .show();
               }
 
-              void commands() {
+              private void launch(String packageName) {
 
-                  String[] values = {
+                  Intent intent = getPackageManager()
+                          .getLaunchIntentForPackage(packageName);
 
-                      "Привет",
-                      "Который час",
-                      "Какая сегодня дата",
-                      "Какой заряд",
-                      "Открой Ютуб",
-                      "Открой Телеграм",
-                      "Открой Экстеру",
-                      "Открой браузер",
-                      "Открой настройки",
-                      "Мой компьютер",
-                      "Открой память",
-                      "Мои задачи",
-                      "Включи музыку",
-                      "Пауза",
-                      "Следующий трек",
-                      "Громче",
-                      "Тише",
-                      "Диагностика"
-                  };
+                  if (intent != null) {
 
-                  new AlertDialog.Builder(this)
-                      .setTitle("КОМАНДЫ")
-                      .setItems(
-                          values,
-                          (d, i) -> process(values[i])
-                      )
-                      .show();
+                      startActivity(intent);
+
+                  } else {
+
+                      reply("Приложение не найдено.");
+                  }
               }
 
-              void music() {
+              private void reply(String text) {
 
-                  String[] values = {
-                      "Включи музыку",
-                      "Пауза",
-                      "Следующий трек",
-                      "Предыдущий трек",
-                      "Громче",
-                      "Тише"
-                  };
+                  answer.setText(text);
 
-                  new AlertDialog.Builder(this)
-                      .setTitle("МУЗЫКА")
-                      .setItems(
-                          values,
-                          (d, i) -> process(values[i])
-                      )
-                      .show();
+                  if (voiceMode.isChecked()) {
+                      speak(text);
+                  }
               }
 
-              void listen() {
+              private void speak(String text) {
 
-                  if (tts != null) tts.stop();
+                  if (ttsReady && tts != null) {
+
+                      int limit =
+                              TextToSpeech.getMaxSpeechInputLength();
+
+                      if (text.length() > limit) {
+
+                          text = text.substring(0, limit);
+                      }
+
+                      tts.speak(
+                              text,
+                              TextToSpeech.QUEUE_FLUSH,
+                              null,
+                              "jarvis"
+                      );
+                  }
+              }
+
+              private void gallery() {
 
                   Intent intent = new Intent(
-                      RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                          Intent.ACTION_OPEN_DOCUMENT
                   );
 
-                  intent.putExtra(
-                      RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                      RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                  intent.addCategory(
+                          Intent.CATEGORY_OPENABLE
                   );
 
-                  intent.putExtra(
-                      RecognizerIntent.EXTRA_LANGUAGE,
-                      "ru-RU"
-                  );
-
-                  intent.putExtra(
-                      RecognizerIntent.EXTRA_PROMPT,
-                      "Джарвис слушает..."
-                  );
+                  intent.setType("image/*");
 
                   try {
 
-                      startActivityForResult(intent, 101);
+                      startActivityForResult(
+                              intent,
+                              GALLERY
+                      );
 
                   } catch (Exception e) {
 
-                      toast("Установите распознавание речи");
+                      answer.setText(
+                              "Не удалось открыть галерею."
+                      );
+                  }
+              }
+
+              private void camera() {
+
+                  try {
+
+                      File directory = new File(
+                              getCacheDir(),
+                              "photos"
+                      );
+
+                      directory.mkdirs();
+
+                      File file = new File(
+                              directory,
+                              "camera.jpg"
+                      );
+
+                      cameraUri = FileProvider.getUriForFile(
+                              this,
+                              getPackageName() + ".files",
+                              file
+                      );
+
+                      Intent intent = new Intent(
+                              MediaStore.ACTION_IMAGE_CAPTURE
+                      );
+
+                      intent.putExtra(
+                              MediaStore.EXTRA_OUTPUT,
+                              cameraUri
+                      );
+
+                      intent.addFlags(
+                              Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                              | Intent.FLAG_GRANT_READ_URI_PERMISSION
+                      );
+
+                      intent.setClipData(
+                              android.content.ClipData.newRawUri(
+                                      "photo",
+                                      cameraUri
+                              )
+                      );
+
+                      startActivityForResult(
+                              intent,
+                              CAMERA
+                      );
+
+                  } catch (Exception e) {
+
+                      answer.setText(
+                              "Камера недоступна: " + e.getMessage()
+                      );
                   }
               }
 
               @Override
               protected void onActivityResult(
-                  int request,
-                  int result,
-                  Intent data
+                      int request,
+                      int result,
+                      Intent data
               ) {
 
                   super.onActivityResult(
-                      request, result, data
+                          request,
+                          result,
+                          data
                   );
 
-                  if (
-                      request == 101
-                      && result == RESULT_OK
-                      && data != null
+                  if (result != RESULT_OK) return;
+
+                  Uri uri = null;
+
+                  if (request == CAMERA) {
+
+                      uri = cameraUri;
+
+                  } else if (
+                          request == GALLERY
+                          && data != null
                   ) {
 
-                      ArrayList<String> words =
-                          data.getStringArrayListExtra(
-                              RecognizerIntent.EXTRA_RESULTS
-                          );
+                      uri = data.getData();
+                  }
 
-                      if (words != null && !words.isEmpty()) {
+                  if (uri != null) {
 
-                          process(words.get(0));
-                      }
+                      loadPhoto(uri);
                   }
               }
 
-              void process(String original) {
+              private void loadPhoto(Uri uri) {
 
-                  original = original
-                      .replaceFirst(
-                          "(?iu)^джарвис[, ]*",
-                          ""
-                      )
-                      .trim();
+                  answer.setText("Загрузка фотографии...");
 
-                  String command = original
-                      .toLowerCase(ru)
-                      .replaceAll("[.!?]+$", "")
-                      .trim();
+                  new Thread(() -> {
 
-                  if (
-                      command.startsWith("запомни ")
-                      || command.startsWith("запомни,")
-                  ) {
+                      try {
 
-                      String note = original.replaceFirst(
-                          "(?iu)^запомни[, ]*",
-                          ""
-                      );
+                          BitmapFactory.Options options =
+                                  new BitmapFactory.Options();
 
-                      addRecord("memory", note);
+                          options.inJustDecodeBounds = true;
 
-                      respond("Я запомнил, сэр.");
+                          try (
+                              InputStream input =
+                                      getContentResolver()
+                                      .openInputStream(uri)
+                          ) {
 
-                      return;
-                  }
+                              BitmapFactory.decodeStream(
+                                      input,
+                                      null,
+                                      options
+                              );
+                          }
 
-                  if (command.startsWith("добавь задачу ")) {
+                          int sample = 1;
 
-                      String task = original.substring(
-                          "добавь задачу ".length()
-                      );
+                          while (
+                              options.outWidth / sample > 2048
+                              || options.outHeight / sample > 2048
+                          ) {
 
-                      addRecord("tasks", task);
+                              sample *= 2;
+                          }
 
-                      respond("Задача добавлена.");
+                          options.inSampleSize = sample;
+                          options.inJustDecodeBounds = false;
 
-                      return;
-                  }
+                          Bitmap loaded;
 
-                  switch (command) {
+                          try (
+                              InputStream input =
+                                      getContentResolver()
+                                      .openInputStream(uri)
+                          ) {
 
-                      case "привет":
-                          respond(
-                              "К вашим услугам, сэр."
-                          );
-                          break;
+                              loaded = BitmapFactory.decodeStream(
+                                      input,
+                                      null,
+                                      options
+                              );
+                          }
 
-                      case "который час":
-                      case "сколько времени":
-                          respond(time("HH:mm"));
-                          break;
+                          if (loaded == null) {
 
-                      case "какая сегодня дата":
-                          respond(time("EEEE, d MMMM yyyy"));
-                          break;
+                              throw new Exception(
+                                      "Формат изображения не поддерживается"
+                              );
+                          }
 
-                      case "какой заряд":
+                          runOnUiThread(() -> {
 
-                          int charge = battery();
+                              photo = loaded;
 
-                          respond(
-                              charge < 15
-                              ? "Осталось " + charge
-                                  + " процентов. Пора искать зарядку, сэр."
-                              : "Заряд составляет "
-                                  + charge + " процентов."
-                          );
+                              preview.setImageBitmap(photo);
 
-                          break;
+                              answer.setText(
+                                      "Изображение загружено. "
+                                      + "Что с ним сделать, сэр?"
+                              );
+                          });
 
-                      case "открой ютуб":
-                      case "открой youtube":
-                          openApp("com.google.android.youtube");
-                          break;
+                      } catch (Exception e) {
 
-                      case "открой телеграм":
-                          openApp("org.telegram.messenger");
-                          break;
-
-                      case "открой экстеру":
-                          openApp("com.exteragram.messenger");
-                          break;
-
-                      case "открой браузер":
-                          launch(
-                              new Intent(
-                                  Intent.ACTION_VIEW,
-                                  Uri.parse("https://www.google.com")
-                              )
-                          );
-                          break;
-
-                      case "открой настройки":
-                          launch(new Intent(
-                              Settings.ACTION_SETTINGS
+                          runOnUiThread(() -> answer.setText(
+                                  "Ошибка изображения: "
+                                  + e.getMessage()
                           ));
-                          break;
+                      }
 
-                      case "мой компьютер":
-                      case "подключи компьютер":
-                          link();
-                          break;
-
-                      case "открой память":
-                          show(3);
-                          break;
-
-                      case "мои задачи":
-                          show(2);
-                          break;
-
-                      case "диагностика":
-                          diagnostics();
-                          break;
-
-                      case "включи музыку":
-                          media(KeyEvent.KEYCODE_MEDIA_PLAY);
-                          break;
-
-                      case "пауза":
-                      case "останови музыку":
-                          media(KeyEvent.KEYCODE_MEDIA_PAUSE);
-                          break;
-
-                      case "следующий трек":
-                          media(KeyEvent.KEYCODE_MEDIA_NEXT);
-                          break;
-
-                      case "предыдущий трек":
-                          media(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
-                          break;
-
-                      case "громче":
-                      case "сделай громче":
-                          volume(AudioManager.ADJUST_RAISE);
-                          break;
-
-                      case "тише":
-                      case "сделай тише":
-                          volume(AudioManager.ADJUST_LOWER);
-                          break;
-
-                      default:
-
-                          respond(
-                              "Пока я работаю в локальном режиме, сэр. "
-                              + "Используйте список доступных команд."
-                          );
-                  }
+                  }).start();
               }
 
-              void addRecord(String name, String value) {
+              private void analyze(String prompt) {
 
-                  String old = prefs.getString(name, "");
+                  if (analyzing) return;
 
-                  prefs.edit()
-                      .putString(
-                          name,
-                          old + "\n• " + value.trim()
-                      )
-                      .apply();
-              }
+                  if (photo == null) {
 
-              void media(int code) {
-
-                  try {
-
-                      AudioManager a =
-                          (AudioManager)getSystemService(
-                              AUDIO_SERVICE
-                          );
-
-                      a.dispatchMediaKeyEvent(
-                          new KeyEvent(
-                              KeyEvent.ACTION_DOWN, code
-                          )
+                      answer.setText(
+                              "Сначала выберите фотографию."
                       );
-
-                      a.dispatchMediaKeyEvent(
-                          new KeyEvent(
-                              KeyEvent.ACTION_UP, code
-                          )
-                      );
-
-                  } catch (Exception e) {
-                      toast("Управление музыкой недоступно");
-                  }
-              }
-
-              void volume(int direction) {
-
-                  try {
-
-                      AudioManager a =
-                          (AudioManager)getSystemService(
-                              AUDIO_SERVICE
-                          );
-
-                      a.adjustStreamVolume(
-                          AudioManager.STREAM_MUSIC,
-                          direction,
-                          AudioManager.FLAG_SHOW_UI
-                      );
-
-                  } catch (Exception e) {
-                      toast("Громкость недоступна");
-                  }
-              }
-
-              void respond(String value) {
-
-                  if (answer != null) {
-                      answer.setText(value);
-                  } else {
-                      toast(value);
-                  }
-
-                  speak(value);
-              }
-
-              void speak(String value) {
-
-                  if (
-                      voiceReady
-                      && prefs.getBoolean("voice", true)
-                  ) {
-
-                      tts.speak(
-                          value,
-                          TextToSpeech.QUEUE_FLUSH,
-                          null,
-                          "nexus"
-                      );
-                  }
-              }
-
-              void openApp(String packageName) {
-
-                  Intent intent =
-                      getPackageManager()
-                          .getLaunchIntentForPackage(packageName);
-
-                  if (intent == null) {
-
-                      toast("Приложение не найдено");
 
                       return;
                   }
 
-                  launch(intent);
-              }
+                  if (prompt.trim().isEmpty()) {
 
-              void launch(Intent intent) {
+                      answer.setText("Введите вопрос.");
 
-                  try {
-                      startActivity(intent);
-                  } catch (Exception e) {
-                      toast("Не удалось открыть приложение");
+                      return;
                   }
+
+                  String key = keyField.getText()
+                          .toString()
+                          .trim();
+
+                  String model = modelField.getText()
+                          .toString()
+                          .trim();
+
+                  if (key.isEmpty()) {
+
+                      answer.setText(
+                              "Для облачного зрения нужен ключ Gemini."
+                      );
+
+                      return;
+                  }
+
+                  Bitmap selectedPhoto = photo;
+
+                  new AlertDialog.Builder(this)
+
+                          .setTitle("Облачный анализ")
+
+                          .setMessage(
+                                  "Отправить выбранную фотографию "
+                                  + "и вопрос в Google Gemini?"
+                          )
+
+                          .setNegativeButton("Отмена", null)
+
+                          .setPositiveButton(
+                                  "Отправить",
+                                  (dialog, which) -> {
+
+                                      analyzing = true;
+
+                                      answer.setText(
+                                              "Анализирую изображение, сэр..."
+                                      );
+
+                                      new Thread(() -> {
+
+                                          String response;
+
+                                          try {
+
+                                              response = Vision.analyze(
+                                                      selectedPhoto,
+                                                      prompt,
+                                                      key,
+                                                      model
+                                              );
+
+                                          } catch (Exception e) {
+
+                                              response =
+                                                      "Не удалось выполнить анализ: "
+                                                      + e.getMessage();
+                                          }
+
+                                          String result = response;
+
+                                          runOnUiThread(() -> {
+
+                                              analyzing = false;
+
+                                              answer.setText(result);
+                                          });
+
+                                      }).start();
+                                  }
+                          )
+
+                          .show();
               }
 
-              void share(String value) {
+              @Override
+              protected void onStop() {
 
-                  Intent intent =
-                      new Intent(Intent.ACTION_SEND);
+                  super.onStop();
 
-                  intent.setType("text/plain");
+                  if (ear != null && ear.isRunning()) {
+                      ear.stop();
+                  }
 
-                  intent.putExtra(
-                      Intent.EXTRA_TEXT,
-                      value
-                  );
-
-                  launch(
-                      Intent.createChooser(
-                          intent,
-                          "Передать текст"
-                      )
-                  );
-              }
-
-              void toast(String value) {
-
-                  Toast.makeText(
-                      this, value, Toast.LENGTH_SHORT
-                  ).show();
+                  awakeUntil = 0;
               }
 
               @Override
               protected void onDestroy() {
 
-                  handler.removeCallbacksAndMessages(null);
+                  if (ear != null) {
+
+                      ear.destroy();
+                  }
 
                   if (tts != null) {
+
                       tts.stop();
                       tts.shutdown();
                   }
@@ -2659,37 +1827,1361 @@ jobs:
           }
           EOF
 
-      - name: Compile Android APK
-        working-directory: Mobile
+      - name: Build Android APK
+        shell: bash
         run: |
+          cd Mobile
           gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Prepare Android APK
+      - name: Prepare Android files
+        shell: bash
         run: |
           mkdir -p AndroidOutput
 
           cp Mobile/app/build/outputs/apk/debug/app-debug.apk \
-            AndroidOutput/JARVIS-Mobile-30.apk
+            AndroidOutput/JARVIS-VISION-30-ALPHA2.apk
 
-          sha256sum AndroidOutput/JARVIS-Mobile-30.apk \
-            > AndroidOutput/SHA256.txt
+          sha256sum AndroidOutput/*.apk > AndroidOutput/SHA256.txt
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-30-ANDROID
+          name: JARVIS-ALPHA2-ANDROID
           path: AndroidOutput/
-          if-no-files-found: error
           retention-days: 30
 
-      - name: Upload Android source
+      - name: Upload Android sources
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-30-ANDROID-SOURCE
+          name: JARVIS-ALPHA2-ANDROID-SOURCE
           path: |
-            Mobile/app/src/
+            Mobile/app/src/main/java/
+            Mobile/app/src/main/res/
+            Mobile/app/src/main/AndroidManifest.xml
             Mobile/app/build.gradle
             Mobile/build.gradle
             Mobile/settings.gradle
             Mobile/gradle.properties
+          retention-days: 30
+
+  windows:
+
+    name: JARVIS VISION - WINDOWS EXE
+    runs-on: windows-latest
+    timeout-minutes: 35
+
+    steps:
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: 'x64'
+
+      - name: Install libraries
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+
+          python -m pip install `
+            vosk==0.3.45 `
+            sounddevice `
+            pillow `
+            requests `
+            pyinstaller
+
+      - name: Download Russian offline model
+        shell: pwsh
+        run: |
+          curl.exe -fL --retry 4 `
+            "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" `
+            -o russian.zip
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Model download failed"
+          }
+
+          Expand-Archive russian.zip -DestinationPath .
+
+          Rename-Item vosk-model-small-ru-0.22 model
+
+          if (!(Test-Path "model/am/final.mdl")) {
+            throw "Russian model is missing"
+          }
+
+      - name: Create JARVIS Desktop Vision
+        shell: pwsh
+        run: |
+          @'
+          import os
+          import sys
+          import re
+          import json
+          import time
+          import queue
+          import base64
+          import threading
+          import subprocess
+          import datetime
+          import io
+          import tkinter as tk
+
+          from pathlib import Path
+          from tkinter import filedialog, messagebox
+          from tkinter.scrolledtext import ScrolledText
+
+          import requests
+          import sounddevice as sd
+
+          from PIL import Image, ImageTk, ImageOps
+          from vosk import Model, KaldiRecognizer, SetLogLevel
+
+
+          BG = "#030D16"
+          CARD = "#091F2D"
+          CYAN = "#29DFFF"
+          WHITE = "#E1F6FF"
+          GRAY = "#8AA8BA"
+
+
+          def application_folder():
+
+              if getattr(sys, "frozen", False):
+
+                  return Path(sys.executable).resolve().parent
+
+              return Path(__file__).resolve().parent
+
+
+          class Jarvis:
+
+              def __init__(self):
+
+                  self.root = tk.Tk()
+
+                  self.root.title(
+                      "J.A.R.V.I.S. NEXUS 30 — VISION & VOICE"
+                  )
+
+                  self.root.geometry("1100x820")
+                  self.root.minsize(880, 690)
+                  self.root.configure(bg=BG)
+
+                  self.events = queue.Queue()
+                  self.audio = queue.Queue(maxsize=64)
+
+                  self.running = False
+                  self.loading = True
+                  self.analyzing = False
+
+                  self.model = None
+                  self.stream = None
+
+                  self.photo = None
+                  self.preview_photo = None
+
+                  self.awake_until = 0
+
+                  self.stop_event = threading.Event()
+
+                  self.wake = tk.BooleanVar(value=False)
+
+                  self.storage = Path(
+                      os.getenv("LOCALAPPDATA", str(Path.home()))
+                  ) / "JarvisVision30"
+
+                  self.storage.mkdir(
+                      parents=True,
+                      exist_ok=True
+                  )
+
+                  self.notes = self.storage / "notes.txt"
+
+                  self.build()
+
+                  self.root.protocol(
+                      "WM_DELETE_WINDOW",
+                      self.close
+                  )
+
+                  self.root.after(80, self.process_events)
+
+                  threading.Thread(
+                      target=self.load_model,
+                      daemon=True
+                  ).start()
+
+
+              def label(
+                  self,
+                  parent,
+                  text,
+                  size=13,
+                  color=WHITE
+              ):
+
+                  widget = tk.Label(
+                      parent,
+                      text=text,
+                      bg=parent.cget("bg"),
+                      fg=color,
+                      font=("Segoe UI", size),
+                      wraplength=420
+                  )
+
+                  widget.pack(pady=5)
+
+                  return widget
+
+
+              def button(
+                  self,
+                  parent,
+                  title,
+                  action
+              ):
+
+                  widget = tk.Button(
+                      parent,
+                      text=title,
+                      command=action,
+                      font=("Segoe UI", 11, "bold"),
+                      bg=CARD,
+                      fg=CYAN,
+                      activebackground=CYAN,
+                      activeforeground=BG,
+                      relief="flat",
+                      cursor="hand2",
+                      padx=8,
+                      pady=8
+                  )
+
+                  widget.pack(
+                      fill="x",
+                      padx=12,
+                      pady=4
+                  )
+
+                  return widget
+
+
+              def entry(
+                  self,
+                  parent,
+                  secret=False
+              ):
+
+                  widget = tk.Entry(
+                      parent,
+                      bg=CARD,
+                      fg=WHITE,
+                      insertbackground=CYAN,
+                      relief="flat",
+                      font=("Segoe UI", 12),
+                      show="*" if secret else ""
+                  )
+
+                  widget.pack(
+                      fill="x",
+                      padx=12,
+                      pady=4,
+                      ipady=6
+                  )
+
+                  return widget
+
+
+              def build(self):
+
+                  top = tk.Frame(
+                      self.root,
+                      bg=BG
+                  )
+
+                  top.pack(
+                      fill="x",
+                      pady=8
+                  )
+
+                  self.label(
+                      top,
+                      "◉  J.A.R.V.I.S.  //  NEXUS OS",
+                      23,
+                      CYAN
+                  )
+
+                  self.status = self.label(
+                      top,
+                      "Загрузка автономного слуха...",
+                      12,
+                      GRAY
+                  )
+
+                  body = tk.Frame(
+                      self.root,
+                      bg=BG
+                  )
+
+                  body.pack(
+                      fill="both",
+                      expand=True,
+                      padx=16,
+                      pady=8
+                  )
+
+                  left = tk.Frame(
+                      body,
+                      bg=BG,
+                      width=360
+                  )
+
+                  left.pack(
+                      side="left",
+                      fill="both",
+                      padx=8
+                  )
+
+                  left.pack_propagate(False)
+
+                  right = tk.Frame(
+                      body,
+                      bg=BG
+                  )
+
+                  right.pack(
+                      side="right",
+                      fill="both",
+                      expand=True,
+                      padx=8
+                  )
+
+                  self.clock = self.label(
+                      left,
+                      "00:00:00",
+                      32
+                  )
+
+                  self.update_clock()
+
+                  self.reactor = tk.Canvas(
+                      left,
+                      width=245,
+                      height=245,
+                      bg=BG,
+                      highlightthickness=0
+                  )
+
+                  self.reactor.pack()
+
+                  self.angle = 0
+
+                  self.animate()
+
+                  self.label(
+                      left,
+                      "АВТОНОМНЫЙ СЛУХ",
+                      15,
+                      CYAN
+                  )
+
+                  tk.Checkbutton(
+                      left,
+                      text="Активация словом Джарвис",
+                      variable=self.wake,
+                      bg=BG,
+                      fg=WHITE,
+                      selectcolor=CARD,
+                      activebackground=BG,
+                      activeforeground=CYAN,
+                      font=("Segoe UI", 11)
+                  ).pack(pady=8)
+
+                  self.button(
+                      left,
+                      "ВКЛЮЧИТЬ МИКРОФОН",
+                      self.start
+                  )
+
+                  self.button(
+                      left,
+                      "СТОП",
+                      self.stop
+                  )
+
+                  self.heard = self.label(
+                      left,
+                      "Ожидаю команду",
+                      12,
+                      WHITE
+                  )
+
+                  self.command_entry = self.entry(
+                      left
+                  )
+
+                  self.command_entry.bind(
+                      "<Return>",
+                      lambda event: self.manual()
+                  )
+
+                  self.button(
+                      left,
+                      "ВЫПОЛНИТЬ КОМАНДУ",
+                      self.manual
+                  )
+
+                  self.label(
+                      right,
+                      "JARVIS VISION",
+                      17,
+                      CYAN
+                  )
+
+                  self.image_box = tk.Label(
+                      right,
+                      bg=CARD,
+                      fg=GRAY,
+                      text="Выберите изображение",
+                      font=("Segoe UI", 13)
+                  )
+
+                  self.image_box.pack(
+                      fill="both",
+                      expand=True,
+                      padx=12,
+                      pady=5
+                  )
+
+                  self.button(
+                      right,
+                      "ОТКРЫТЬ ИЗОБРАЖЕНИЕ",
+                      self.choose_image
+                  )
+
+                  self.label(
+                      right,
+                      "Gemini API key",
+                      10,
+                      GRAY
+                  )
+
+                  self.key = self.entry(
+                      right,
+                      secret=True
+                  )
+
+                  self.model_name = self.entry(
+                      right
+                  )
+
+                  self.model_name.insert(
+                      0,
+                      "gemini-2.5-flash"
+                  )
+
+                  self.question = self.entry(
+                      right
+                  )
+
+                  self.question.insert(
+                      0,
+                      "Реши задания и объясни решение."
+                  )
+
+                  operations = tk.Frame(
+                      right,
+                      bg=BG
+                  )
+
+                  operations.pack(
+                      fill="x",
+                      padx=12,
+                      pady=5
+                  )
+
+                  buttons = [
+                      (
+                          "РЕШИТЬ",
+                          "Реши все читаемые задания по порядку."
+                      ),
+                      (
+                          "ТЕКСТ",
+                          "Перепиши весь видимый текст."
+                      ),
+                      (
+                          "ПЕРЕВОД",
+                          "Переведи текст на русский язык."
+                      ),
+                      (
+                          "ВОПРОС",
+                          None
+                      )
+                  ]
+
+                  for title, prompt in buttons:
+
+                      tk.Button(
+                          operations,
+                          text=title,
+                          bg=CARD,
+                          fg=CYAN,
+                          activebackground=CYAN,
+                          activeforeground=BG,
+                          relief="flat",
+                          font=("Segoe UI", 10, "bold"),
+                          command=lambda p=prompt: self.analyze(p),
+                          pady=7
+                      ).pack(
+                          side="left",
+                          expand=True,
+                          fill="x",
+                          padx=3
+                      )
+
+                  self.output = ScrolledText(
+                      right,
+                      height=8,
+                      bg=CARD,
+                      fg=WHITE,
+                      insertbackground=CYAN,
+                      font=("Segoe UI", 12),
+                      wrap="word",
+                      relief="flat"
+                  )
+
+                  self.output.pack(
+                      fill="both",
+                      expand=True,
+                      padx=12,
+                      pady=8
+                  )
+
+                  self.answer(
+                      "Добро пожаловать, сэр. "
+                      "Инициализирую автономные системы."
+                  )
+
+
+              def animate(self):
+
+                  canvas = self.reactor
+
+                  canvas.delete("all")
+
+                  self.angle = (self.angle + 3) % 360
+
+                  accent = (
+                      "#49FFB0"
+                      if self.running
+                      else CYAN
+                  )
+
+                  for radius in [112, 99, 84, 67]:
+
+                      canvas.create_oval(
+                          122-radius,
+                          122-radius,
+                          122+radius,
+                          122+radius,
+                          outline="#15536C",
+                          width=2
+                      )
+
+                  for index in range(6):
+
+                      canvas.create_arc(
+                          15,
+                          15,
+                          229,
+                          229,
+                          start=self.angle + index * 60,
+                          extent=39,
+                          outline=accent,
+                          width=4,
+                          style="arc"
+                      )
+
+                      canvas.create_arc(
+                          37,
+                          37,
+                          207,
+                          207,
+                          start=-self.angle + index * 60,
+                          extent=24,
+                          outline=accent,
+                          width=3,
+                          style="arc"
+                      )
+
+                  canvas.create_oval(
+                      78,
+                      78,
+                      166,
+                      166,
+                      fill="#0C4F68",
+                      outline=accent,
+                      width=3
+                  )
+
+                  canvas.create_polygon(
+                      91, 103,
+                      153, 103,
+                      122, 151,
+                      fill="",
+                      outline=WHITE,
+                      width=3
+                  )
+
+                  self.root.after(
+                      45,
+                      self.animate
+                  )
+
+
+              def update_clock(self):
+
+                  self.clock.config(
+                      text=datetime.datetime.now().strftime(
+                          "%H:%M:%S"
+                      )
+                  )
+
+                  self.root.after(
+                      1000,
+                      self.update_clock
+                  )
+
+
+              def answer(self, text):
+
+                  self.output.delete(
+                      "1.0",
+                      "end"
+                  )
+
+                  self.output.insert(
+                      "end",
+                      text
+                  )
+
+
+              def load_model(self):
+
+                  try:
+
+                      SetLogLevel(-1)
+
+                      folder = application_folder() / "model"
+
+                      self.model = Model(str(folder))
+
+                      self.events.put(
+                          (
+                              "status",
+                              "VOSK • Автономный слух готов"
+                          )
+                      )
+
+                  except Exception as error:
+
+                      self.events.put(
+                          (
+                              "status",
+                              "Ошибка модели: " + str(error)
+                          )
+                      )
+
+                  finally:
+
+                      self.loading = False
+
+
+              def start(self):
+
+                  if self.running:
+
+                      return
+
+                  if self.loading or self.model is None:
+
+                      self.status.config(
+                          text="Модель ещё не готова"
+                      )
+
+                      return
+
+                  self.running = True
+
+                  self.stop_event = threading.Event()
+
+                  self.audio = queue.Queue(
+                      maxsize=64
+                  )
+
+                  threading.Thread(
+                      target=self.listen,
+                      args=(
+                          self.stop_event,
+                          self.audio
+                      ),
+                      daemon=True
+                  ).start()
+
+
+              def listen(self, stop_event, audio):
+
+                  def callback(
+                      data,
+                      frames,
+                      timing,
+                      status
+                  ):
+
+                      if stop_event.is_set():
+
+                          return
+
+                      try:
+
+                          audio.put_nowait(
+                              bytes(data)
+                          )
+
+                      except queue.Full:
+
+                          pass
+
+                  try:
+
+                      recognizer = KaldiRecognizer(
+                          self.model,
+                          16000
+                      )
+
+                      with sd.RawInputStream(
+                          samplerate=16000,
+                          blocksize=4000,
+                          dtype="int16",
+                          channels=1,
+                          callback=callback
+                      ):
+
+                          self.events.put(
+                              (
+                                  "status",
+                                  "Слушаю вас, сэр."
+                              )
+                          )
+
+                          while not stop_event.is_set():
+
+                              try:
+
+                                  data = audio.get(
+                                      timeout=0.2
+                                  )
+
+                              except queue.Empty:
+
+                                  continue
+
+                              if recognizer.AcceptWaveform(
+                                  data
+                              ):
+
+                                  result = json.loads(
+                                      recognizer.Result()
+                                  )
+
+                                  text = result.get(
+                                      "text",
+                                      ""
+                                  ).strip()
+
+                                  if text and not stop_event.is_set():
+
+                                      self.events.put(
+                                          (
+                                              "speech",
+                                              text
+                                          )
+                                      )
+
+                  except Exception as error:
+
+                      self.events.put(
+                          (
+                              "error",
+                              str(error)
+                          )
+                      )
+
+
+              def stop(self):
+
+                  self.running = False
+
+                  self.stop_event.set()
+
+                  self.awake_until = 0
+
+                  self.status.config(
+                      text="Микрофон выключен"
+                  )
+
+
+              def manual(self):
+
+                  text = self.command_entry.get()
+
+                  self.command_entry.delete(
+                      0,
+                      "end"
+                  )
+
+                  self.command(
+                      text,
+                      manual=True
+                  )
+
+
+              def command(self, text, manual=False):
+
+                  text = text.lower().strip()
+
+                  if not text:
+
+                      return
+
+                  self.heard.config(
+                      text="Вы: " + text
+                  )
+
+                  if self.wake.get() and not manual:
+
+                      if re.search(
+                          r"джарвис|джервис|жарвис",
+                          text
+                      ):
+
+                          self.awake_until = (
+                              time.monotonic() + 12
+                          )
+
+                          text = re.sub(
+                              r"джарвис|джервис|жарвис",
+                              "",
+                              text
+                          ).strip()
+
+                          if not text:
+
+                              self.answer(
+                                  "Слушаю вас, сэр."
+                              )
+
+                              return
+
+                      elif time.monotonic() > self.awake_until:
+
+                          return
+
+                  try:
+
+                      if "привет" in text:
+
+                          self.answer(
+                              "Добро пожаловать, сэр. "
+                              "Я даже не успел соскучиться."
+                          )
+
+                      elif (
+                          "время" in text
+                          or "который час" in text
+                      ):
+
+                          self.answer(
+                              "Сейчас "
+                              + datetime.datetime.now().strftime(
+                                  "%H:%M"
+                              )
+                          )
+
+                      elif "дата" in text:
+
+                          self.answer(
+                              datetime.datetime.now().strftime(
+                                  "%d.%m.%Y"
+                              )
+                          )
+
+                      elif "калькулятор" in text:
+
+                          subprocess.Popen(
+                              ["calc.exe"]
+                          )
+
+                          self.answer(
+                              "Калькулятор запущен."
+                          )
+
+                      elif "проводник" in text:
+
+                          subprocess.Popen(
+                              ["explorer.exe"]
+                          )
+
+                          self.answer(
+                              "Проводник открыт."
+                          )
+
+                      elif "блокнот" in text:
+
+                          subprocess.Popen(
+                              ["notepad.exe"]
+                          )
+
+                          self.answer(
+                              "Блокнот открыт."
+                          )
+
+                      elif text.startswith("запомни"):
+
+                          note = text[len("запомни"):].strip()
+
+                          if not note:
+
+                              self.answer(
+                                  "Что мне запомнить?"
+                              )
+
+                              return
+
+                          with self.notes.open(
+                              "a",
+                              encoding="utf-8"
+                          ) as file:
+
+                              file.write(
+                                  note + "\n"
+                              )
+
+                          self.answer(
+                              "Запомнил, сэр."
+                          )
+
+                      elif (
+                          "заметки" in text
+                          or "что ты помнишь" in text
+                      ):
+
+                          if self.notes.exists():
+
+                              self.answer(
+                                  self.notes.read_text(
+                                      encoding="utf-8"
+                                  )
+                              )
+
+                          else:
+
+                              self.answer(
+                                  "Заметок пока нет."
+                              )
+
+                      elif (
+                          "изображение" in text
+                          or "фотографию" in text
+                      ):
+
+                          self.choose_image()
+
+                      elif "выключи микрофон" in text:
+
+                          self.stop()
+
+                      else:
+
+                          self.answer(
+                              "Пока не знаю такую автономную "
+                              "команду: " + text
+                          )
+
+                  except Exception as error:
+
+                      self.answer(
+                          "Ошибка команды: " + str(error)
+                      )
+
+
+              def choose_image(self):
+
+                  path = filedialog.askopenfilename(
+                      filetypes=[
+                          (
+                              "Изображения",
+                              "*.jpg *.jpeg *.png *.webp *.bmp"
+                          )
+                      ]
+                  )
+
+                  if not path:
+
+                      return
+
+                  try:
+
+                      with Image.open(path) as original:
+
+                          image = ImageOps.exif_transpose(
+                              original
+                          ).convert("RGB")
+
+                      image.thumbnail(
+                          (2048, 2048),
+                          Image.Resampling.LANCZOS
+                      )
+
+                      self.photo = image
+
+                      preview = image.copy()
+
+                      preview.thumbnail(
+                          (560, 200),
+                          Image.Resampling.LANCZOS
+                      )
+
+                      self.preview_photo = ImageTk.PhotoImage(
+                          preview
+                      )
+
+                      self.image_box.config(
+                          image=self.preview_photo,
+                          text=""
+                      )
+
+                      self.answer(
+                          "Фотография загружена. "
+                          "Ожидаю указаний, сэр."
+                      )
+
+                  except Exception as error:
+
+                      self.answer(
+                          "Ошибка изображения: "
+                          + str(error)
+                      )
+
+
+              def analyze(self, prompt):
+
+                  if self.analyzing:
+
+                      return
+
+                  if self.photo is None:
+
+                      self.answer(
+                          "Сначала выберите изображение."
+                      )
+
+                      return
+
+                  key = self.key.get().strip()
+
+                  model = self.model_name.get().strip()
+
+                  if not key:
+
+                      self.answer(
+                          "Введите Gemini API key."
+                      )
+
+                      return
+
+                  if not re.fullmatch(
+                      r"[a-zA-Z0-9._-]+",
+                      model
+                  ):
+
+                      self.answer(
+                          "Неверное имя модели."
+                      )
+
+                      return
+
+                  prompt = (
+                      prompt
+                      or self.question.get().strip()
+                  )
+
+                  if not prompt:
+
+                      self.answer(
+                          "Введите вопрос."
+                      )
+
+                      return
+
+                  confirmed = messagebox.askyesno(
+                      "Облачный анализ",
+                      "Отправить фотографию и вопрос "
+                      "в Google Gemini?"
+                  )
+
+                  if not confirmed:
+
+                      return
+
+                  self.analyzing = True
+
+                  self.answer(
+                      "Анализирую изображение, сэр..."
+                  )
+
+                  threading.Thread(
+                      target=self.request_ai,
+                      args=(
+                          self.photo.copy(),
+                          prompt,
+                          key,
+                          model
+                      ),
+                      daemon=True
+                  ).start()
+
+
+              def request_ai(
+                  self,
+                  image,
+                  prompt,
+                  key,
+                  model
+              ):
+
+                  try:
+
+                      buffer = io.BytesIO()
+
+                      image.save(
+                          buffer,
+                          format="JPEG",
+                          quality=88
+                      )
+
+                      encoded = base64.b64encode(
+                          buffer.getvalue()
+                      ).decode("ascii")
+
+                      url = (
+                          "https://generativelanguage.googleapis.com/"
+                          "v1beta/models/"
+                          + model
+                          + ":generateContent"
+                      )
+
+                      body = {
+                          "contents": [
+                              {
+                                  "role": "user",
+                                  "parts": [
+                                      {
+                                          "text":
+                                              "Ты Джарвис. "
+                                              "Отвечай по-русски. "
+                                              "Не придумывай нечитаемый текст. "
+                                              + prompt
+                                      },
+                                      {
+                                          "inline_data": {
+                                              "mime_type": "image/jpeg",
+                                              "data": encoded
+                                          }
+                                      }
+                                  ]
+                              }
+                          ]
+                      }
+
+                      response = requests.post(
+                          url,
+                          headers={
+                              "x-goog-api-key": key
+                          },
+                          json=body,
+                          timeout=(20, 90)
+                      )
+
+                      if response.status_code != 200:
+
+                          result = (
+                              "Ошибка Gemini HTTP "
+                              + str(response.status_code)
+                              + ". Проверьте ключ, модель и лимиты."
+                          )
+
+                      else:
+
+                          data = response.json()
+
+                          candidates = data.get(
+                              "candidates",
+                              []
+                          )
+
+                          if not candidates:
+
+                              result = "Модель не вернула ответ."
+
+                          else:
+
+                              parts = candidates[0].get(
+                                  "content",
+                                  {}
+                              ).get(
+                                  "parts",
+                                  []
+                              )
+
+                              result = "\n".join(
+                                  item.get("text", "")
+                                  for item in parts
+                                  if not item.get("thought", False)
+                              )
+
+                              if not result:
+
+                                  result = "Нет текстового ответа."
+
+                  except Exception as error:
+
+                      result = (
+                          "Ошибка анализа: "
+                          + str(error)
+                      )
+
+                  self.events.put(
+                      (
+                          "answer",
+                          result
+                      )
+                  )
+
+
+              def process_events(self):
+
+                  while True:
+
+                      try:
+
+                          event, value = self.events.get_nowait()
+
+                      except queue.Empty:
+
+                          break
+
+                      if event == "status":
+
+                          self.status.config(
+                              text=value
+                          )
+
+                      elif event == "speech":
+
+                          if self.running:
+
+                              self.command(
+                                  value
+                              )
+
+                      elif event == "answer":
+
+                          self.analyzing = False
+
+                          self.answer(
+                              value
+                          )
+
+                      elif event == "error":
+
+                          self.running = False
+
+                          self.status.config(
+                              text="Ошибка слуха"
+                          )
+
+                          self.answer(
+                              value
+                          )
+
+                  self.root.after(
+                      80,
+                      self.process_events
+                  )
+
+
+              def close(self):
+
+                  self.stop_event.set()
+
+                  self.running = False
+
+                  self.root.destroy()
+
+
+              def run(self):
+
+                  self.root.mainloop()
+
+
+          if __name__ == "__main__":
+
+              Jarvis().run()
+          '@ | Set-Content -Path JarvisVision.py -Encoding utf8
+
+      - name: Check Windows source
+        shell: pwsh
+        run: |
+          python -m py_compile JarvisVision.py
+
+      - name: Build Windows EXE
+        shell: pwsh
+        run: |
+          python -m PyInstaller `
+            --noconfirm `
+            --clean `
+            --windowed `
+            --onedir `
+            --collect-all vosk `
+            --collect-all sounddevice `
+            --name JARVIS-VISION-30 `
+            JarvisVision.py
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows build failed"
+          }
+
+          Copy-Item `
+            -Path model `
+            -Destination dist/JARVIS-VISION-30/model `
+            -Recurse
+
+          if (!(Test-Path "dist/JARVIS-VISION-30/JARVIS-VISION-30.exe")) {
+            throw "EXE was not created"
+          }
+
+      - name: Upload Windows application
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-ALPHA2-WINDOWS
+          path: dist/JARVIS-VISION-30/
+          retention-days: 30
+
+      - name: Upload Windows source
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-ALPHA2-WINDOWS-SOURCE
+          path: JarvisVision.py
           retention-days: 30
