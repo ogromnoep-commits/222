@@ -5938,7 +5938,2433 @@ jobs:
             }
           }
           DART
+      - name: JARVIS 1001 GUARDIAN - Initialize upgrade
+        shell: bash
+        run: |
+          set -euo pipefail
 
+          echo "========================================="
+          echo "J.A.R.V.I.S. 1001.0"
+          echo "GUARDIAN UPDATE"
+          echo "BACKGROUND VOICE SERVICE"
+          echo "JARVIS PAY"
+          echo "========================================="
+
+          cd nexus
+
+          test -s lib/main.dart
+          test -s lib/modules.dart
+          test -s lib/brain.dart
+
+          test -s \
+            android/app/src/main/kotlin/com/jarvis/nexus/MainActivity.kt
+
+          test -s \
+            android/app/src/main/assets/model/am/final.mdl
+
+      - name: GUARDIAN - Gradle network recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$HOME/.gradle/init.d"
+
+          cat > "$HOME/.gradle/init.d/jarvis.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          GRADLE
+
+          cat >> "$HOME/.gradle/gradle.properties" <<'PROPERTIES'
+
+          systemProp.org.gradle.internal.http.connectionTimeout=120000
+          systemProp.org.gradle.internal.http.socketTimeout=180000
+          org.gradle.caching=true
+          org.gradle.workers.max=2
+          PROPERTIES
+
+          echo "Gradle network configuration installed"
+
+      - name: GUARDIAN - Install QR scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd nexus
+
+          flutter pub add mobile_scanner:7.1.2
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("pubspec.yaml")
+
+          text = p.read_text()
+
+          text = text.replace(
+              "1000.1.0+100101",
+              "1001.0.0+100201"
+          )
+
+          p.write_text(text)
+          PY
+
+          flutter pub get
+
+      - name: GUARDIAN - Android background permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd nexus
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path(
+              "android/app/src/main/AndroidManifest.xml"
+          )
+
+          text = p.read_text()
+
+          if "<application" not in text:
+              raise RuntimeError("Android application not found")
+
+          permissions = """
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.VIBRATE"/>
+          """
+
+          text = text.replace(
+              "<application",
+              permissions + "\n    <application",
+              1
+          )
+
+          service = """
+                  <service
+                      android:name=".GuardianService"
+                      android:enabled="true"
+                      android:exported="false"
+                      android:stopWithTask="true"
+                      android:foregroundServiceType="microphone"/>
+          """
+
+          text = text.replace(
+              "</application>",
+              service + "\n    </application>",
+              1
+          )
+
+          p.write_text(text)
+
+          print("Background microphone service registered")
+          PY
+
+      - name: GUARDIAN - Create offline background voice engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd nexus
+
+          cat > android/app/src/main/kotlin/com/jarvis/nexus/GuardianService.kt <<'KOTLIN'
+          package com.jarvis.nexus
+
+          import android.Manifest
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.app.Service
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.content.pm.ServiceInfo
+          import android.os.Build
+          import android.os.Handler
+          import android.os.IBinder
+          import android.os.Looper
+          import android.os.SystemClock
+          import android.os.VibrationEffect
+          import android.os.Vibrator
+
+          import org.json.JSONObject
+          import org.vosk.Model
+          import org.vosk.Recognizer
+          import org.vosk.android.RecognitionListener
+          import org.vosk.android.SpeechService
+
+          import java.io.File
+          import java.util.concurrent.Executors
+
+          class GuardianService :
+              Service(),
+              RecognitionListener {
+
+              companion object {
+                  const val CHANNEL_ID = "jarvis_guardian_1001"
+                  const val EVENT_CHANNEL = "jarvis_wake_1001"
+
+                  const val SERVICE_ID = 1001
+                  const val EVENT_ID = 1002
+
+                  const val STOP_ACTION =
+                      "com.jarvis.nexus.STOP_GUARDIAN"
+
+                  @Volatile
+                  var running = false
+
+                  @Volatile
+                  var ready = false
+
+                  @Volatile
+                  var lastStatus = "Фоновая служба выключена"
+              }
+
+              private val executor =
+                  Executors.newSingleThreadExecutor()
+
+              private val mainHandler =
+                  Handler(Looper.getMainLooper())
+
+              private var model: Model? = null
+              private var recognizer: Recognizer? = null
+              private var speech: SpeechService? = null
+
+              @Volatile
+              private var closing = false
+
+              private var lastWake = 0L
+
+              private val manager: NotificationManager
+                  get() = getSystemService(
+                      NotificationManager::class.java
+                  )
+
+              override fun onBind(intent: Intent?): IBinder? {
+                  return null
+              }
+
+              override fun onCreate() {
+                  super.onCreate()
+
+                  val mainChannel = NotificationChannel(
+                      CHANNEL_ID,
+                      "JARVIS • Фоновая работа",
+                      NotificationManager.IMPORTANCE_LOW
+                  )
+
+                  mainChannel.description =
+                      "Видимое уведомление фонового микрофона"
+
+                  mainChannel.setSound(null, null)
+
+                  val wakeChannel = NotificationChannel(
+                      EVENT_CHANNEL,
+                      "JARVIS • Обращение",
+                      NotificationManager.IMPORTANCE_HIGH
+                  )
+
+                  wakeChannel.description =
+                      "Обнаружение слова Джарвис"
+
+                  manager.createNotificationChannel(
+                      mainChannel
+                  )
+
+                  manager.createNotificationChannel(
+                      wakeChannel
+                  )
+              }
+
+              private fun openApp(): PendingIntent {
+
+                  val intent = Intent(
+                      this,
+                      MainActivity::class.java
+                  ).apply {
+                      flags =
+                          Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                          Intent.FLAG_ACTIVITY_SINGLE_TOP
+                  }
+
+                  return PendingIntent.getActivity(
+                      this,
+                      1001,
+                      intent,
+                      PendingIntent.FLAG_UPDATE_CURRENT or
+                          PendingIntent.FLAG_IMMUTABLE
+                  )
+              }
+
+              private fun stopAction(): PendingIntent {
+
+                  val intent = Intent(
+                      this,
+                      GuardianService::class.java
+                  ).apply {
+                      action = STOP_ACTION
+                  }
+
+                  return PendingIntent.getService(
+                      this,
+                      1002,
+                      intent,
+                      PendingIntent.FLAG_UPDATE_CURRENT or
+                          PendingIntent.FLAG_IMMUTABLE
+                  )
+              }
+
+              private fun notification(
+                  text: String
+              ): Notification {
+
+                  val action = Notification.Action.Builder(
+                      android.graphics.drawable.Icon.createWithResource(
+                          this,
+                          android.R.drawable.ic_media_pause
+                      ),
+                      "Остановить",
+                      stopAction()
+                  ).build()
+
+                  return Notification.Builder(
+                      this,
+                      CHANNEL_ID
+                  )
+                      .setSmallIcon(R.drawable.jarvis_arc)
+                      .setContentTitle(
+                          "J.A.R.V.I.S. • GUARDIAN"
+                      )
+                      .setContentText(text)
+                      .setContentIntent(openApp())
+                      .setCategory(Notification.CATEGORY_SERVICE)
+                      .setOngoing(true)
+                      .setOnlyAlertOnce(true)
+                      .setShowWhen(false)
+                      .setVisibility(
+                          Notification.VISIBILITY_PRIVATE
+                      )
+                      .addAction(action)
+                      .build()
+              }
+
+              private fun status(text: String) {
+
+                  if (closing) return
+
+                  lastStatus = text
+
+                  manager.notify(
+                      SERVICE_ID,
+                      notification(text)
+                  )
+              }
+
+              override fun onStartCommand(
+                  intent: Intent?,
+                  flags: Int,
+                  startId: Int
+              ): Int {
+
+                  if (intent?.action == STOP_ACTION) {
+                      lastStatus = "Остановлено пользователем"
+                      stopSelf()
+                      return START_NOT_STICKY
+                  }
+
+                  if (running) {
+                      return START_NOT_STICKY
+                  }
+
+                  if (
+                      checkSelfPermission(
+                          Manifest.permission.RECORD_AUDIO
+                      ) != PackageManager.PERMISSION_GRANTED
+                  ) {
+                      lastStatus = "Нет разрешения микрофона"
+                      stopSelf()
+                      return START_NOT_STICKY
+                  }
+
+                  if (
+                      Build.VERSION.SDK_INT >= 33 &&
+                      checkSelfPermission(
+                          Manifest.permission.POST_NOTIFICATIONS
+                      ) != PackageManager.PERMISSION_GRANTED
+                  ) {
+                      lastStatus = "Нет разрешения уведомлений"
+                      stopSelf()
+                      return START_NOT_STICKY
+                  }
+
+                  try {
+
+                      val initial = notification(
+                          "Загрузка офлайн-распознавания..."
+                      )
+
+                      if (Build.VERSION.SDK_INT >= 30) {
+
+                          startForeground(
+                              SERVICE_ID,
+                              initial,
+                              ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                          )
+
+                      } else {
+
+                          startForeground(
+                              SERVICE_ID,
+                              initial
+                          )
+                      }
+
+                      running = true
+                      ready = false
+
+                      lastStatus =
+                          "Загрузка голосовой модели"
+
+                      initializeVoice()
+
+                  } catch (e: Exception) {
+
+                      running = false
+                      ready = false
+
+                      lastStatus =
+                          "Android запретил запуск службы"
+
+                      stopSelf()
+                  }
+
+                  return START_NOT_STICKY
+              }
+
+              private fun copyModel(
+                  source: String,
+                  target: File
+              ) {
+
+                  if (closing) {
+                      throw InterruptedException()
+                  }
+
+                  val children =
+                      assets.list(source) ?: emptyArray()
+
+                  if (children.isEmpty()) {
+
+                      target.parentFile?.mkdirs()
+
+                      assets.open(source).use { input ->
+                          target.outputStream().use { output ->
+                              input.copyTo(output)
+                          }
+                      }
+
+                  } else {
+
+                      target.mkdirs()
+
+                      for (child in children) {
+
+                          copyModel(
+                              "$source/$child",
+                              File(target, child)
+                          )
+                      }
+                  }
+              }
+
+              private fun initializeVoice() {
+
+                  executor.execute {
+
+                      try {
+
+                          val directory = File(
+                              filesDir,
+                              "guardian-vosk-022"
+                          )
+
+                          val marker = File(
+                              directory,
+                              ".ready"
+                          )
+
+                          if (
+                              !marker.exists() ||
+                              !File(
+                                  directory,
+                                  "am/final.mdl"
+                              ).exists()
+                          ) {
+
+                              directory.deleteRecursively()
+
+                              copyModel(
+                                  "model",
+                                  directory
+                              )
+
+                              if (closing) {
+                                  return@execute
+                              }
+
+                              marker.writeText("ready")
+                          }
+
+                          if (closing) {
+                              return@execute
+                          }
+
+                          val loaded = Model(
+                              directory.absolutePath
+                          )
+
+                          if (closing) {
+                              loaded.close()
+                              return@execute
+                          }
+
+                          model = loaded
+
+                          mainHandler.post {
+
+                              if (closing) {
+                                  return@post
+                              }
+
+                              try {
+
+                                  val rec = Recognizer(
+                                      loaded,
+                                      16000f
+                                  )
+
+                                  recognizer = rec
+
+                                  val engine = SpeechService(
+                                      rec,
+                                      16000f
+                                  )
+
+                                  speech = engine
+
+                                  if (
+                                      !engine.startListening(this)
+                                  ) {
+                                      throw IllegalStateException(
+                                          "Microphone unavailable"
+                                      )
+                                  }
+
+                                  ready = true
+
+                                  status(
+                                      "Микрофон активен • Скажите Джарвис"
+                                  )
+
+                              } catch (e: Exception) {
+
+                                  fail(
+                                      "Не удалось запустить микрофон"
+                                  )
+                              }
+                          }
+
+                      } catch (e: Exception) {
+
+                          if (!closing) {
+
+                              mainHandler.post {
+
+                                  fail(
+                                      "Ошибка загрузки модели Vosk"
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private fun detect(text: String) {
+
+                  if (closing || !ready) return
+
+                  val normalized = text
+                      .lowercase()
+                      .trim()
+
+                  val hasWakeWord = Regex(
+                      "(^|\\s)(джарвис|джар вис|джарвес)(\\s|$)"
+                  ).containsMatchIn(normalized)
+
+                  if (!hasWakeWord) return
+
+                  val now = SystemClock.elapsedRealtime()
+
+                  if (
+                      lastWake != 0L &&
+                      now - lastWake < 12000L
+                  ) {
+                      return
+                  }
+
+                  lastWake = now
+
+                  try {
+
+                      val vibrator = getSystemService(
+                          VIBRATOR_SERVICE
+                      ) as Vibrator
+
+                      if (vibrator.hasVibrator()) {
+
+                          vibrator.vibrate(
+                              VibrationEffect.createOneShot(
+                                  130,
+                                  VibrationEffect.DEFAULT_AMPLITUDE
+                              )
+                          )
+                      }
+
+                  } catch (_: Exception) {
+                  }
+
+                  val wakeNotification = Notification.Builder(
+                      this,
+                      EVENT_CHANNEL
+                  )
+                      .setSmallIcon(R.drawable.jarvis_arc)
+                      .setContentTitle("J.A.R.V.I.S.")
+                      .setContentText(
+                          "Я здесь, сэр. Нажмите для открытия."
+                      )
+                      .setContentIntent(openApp())
+                      .setAutoCancel(true)
+                      .setTimeoutAfter(30000L)
+                      .setVisibility(
+                          Notification.VISIBILITY_PRIVATE
+                      )
+                      .build()
+
+                  manager.notify(
+                      EVENT_ID,
+                      wakeNotification
+                  )
+              }
+
+              override fun onPartialResult(
+                  hypothesis: String
+              ) {
+
+                  try {
+                      detect(
+                          JSONObject(hypothesis)
+                              .optString("partial")
+                      )
+                  } catch (_: Exception) {
+                  }
+              }
+
+              override fun onResult(
+                  hypothesis: String
+              ) {
+
+                  try {
+                      detect(
+                          JSONObject(hypothesis)
+                              .optString("text")
+                      )
+                  } catch (_: Exception) {
+                  }
+              }
+
+              override fun onFinalResult(
+                  hypothesis: String
+              ) {
+
+                  try {
+                      detect(
+                          JSONObject(hypothesis)
+                              .optString("text")
+                      )
+                  } catch (_: Exception) {
+                  }
+              }
+
+              override fun onError(
+                  exception: Exception
+              ) {
+
+                  if (!closing) {
+                      fail("Микрофон недоступен")
+                  }
+              }
+
+              override fun onTimeout() {
+
+                  if (!closing) {
+                      fail("Распознавание остановлено")
+                  }
+              }
+
+              private fun fail(message: String) {
+
+                  if (closing) return
+
+                  lastStatus = message
+
+                  ready = false
+
+                  stopSelf()
+              }
+
+              override fun onDestroy() {
+
+                  closing = true
+
+                  running = false
+                  ready = false
+
+                  mainHandler.removeCallbacksAndMessages(null)
+
+                  manager.cancel(EVENT_ID)
+
+                  val engine = speech
+                  val rec = recognizer
+
+                  speech = null
+                  recognizer = null
+
+                  executor.execute {
+
+                      try {
+                          engine?.stop()
+                      } catch (_: Exception) {
+                      }
+
+                      try {
+                          engine?.shutdown()
+                      } catch (_: Exception) {
+                      }
+
+                      try {
+                          rec?.close()
+                      } catch (_: Exception) {
+                      }
+
+                      try {
+                          model?.close()
+                      } catch (_: Exception) {
+                      }
+
+                      model = null
+                  }
+
+                  executor.shutdown()
+
+                  stopForeground(STOP_FOREGROUND_REMOVE)
+
+                  super.onDestroy()
+              }
+          }
+          KOTLIN
+
+      - name: GUARDIAN - Connect Android service to Flutter
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd nexus
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path(
+              "android/app/src/main/kotlin/com/jarvis/nexus/MainActivity.kt"
+          )
+
+          text = p.read_text()
+
+          marker = "when (call.method) {"
+
+          if marker not in text:
+              raise RuntimeError(
+                  "MainActivity MethodChannel not found"
+              )
+
+          commands = r'''
+                              "guardianStart" -> {
+
+                                  val permissions =
+                                      mutableListOf<String>()
+
+                                  if (
+                                      checkSelfPermission(
+                                          Manifest.permission.RECORD_AUDIO
+                                      ) != PackageManager.PERMISSION_GRANTED
+                                  ) {
+                                      permissions.add(
+                                          Manifest.permission.RECORD_AUDIO
+                                      )
+                                  }
+
+                                  if (
+                                      Build.VERSION.SDK_INT >= 33 &&
+                                      checkSelfPermission(
+                                          Manifest.permission.POST_NOTIFICATIONS
+                                      ) != PackageManager.PERMISSION_GRANTED
+                                  ) {
+                                      permissions.add(
+                                          Manifest.permission.POST_NOTIFICATIONS
+                                      )
+                                  }
+
+                                  if (permissions.isNotEmpty()) {
+
+                                      requestPermissions(
+                                          permissions.toTypedArray(),
+                                          1003
+                                      )
+
+                                      result.success(
+                                          "Разрешите микрофон и уведомления, затем нажмите ещё раз."
+                                      )
+
+                                  } else {
+
+                                      stopVoice(false)
+
+                                      startForegroundService(
+                                          Intent(
+                                              this,
+                                              GuardianService::class.java
+                                          )
+                                      )
+
+                                      result.success(
+                                          "Запуск службы GUARDIAN..."
+                                      )
+                                  }
+                              }
+
+                              "guardianStop" -> {
+
+                                  stopService(
+                                      Intent(
+                                          this,
+                                          GuardianService::class.java
+                                      )
+                                  )
+
+                                  result.success(
+                                      "Фоновый режим выключен."
+                                  )
+                              }
+
+                              "guardianStatus" -> {
+
+                                  result.success(
+                                      mapOf(
+                                          "running" to GuardianService.running,
+                                          "ready" to GuardianService.ready,
+                                          "status" to GuardianService.lastStatus
+                                      )
+                                  )
+                              }
+
+                              "guardianSettings" -> {
+
+                                  val intent = Intent(
+                                      Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                      Uri.parse(
+                                          "package:$packageName"
+                                      )
+                                  )
+
+                                  result.success(launch(intent))
+                              }
+          '''
+
+          text = text.replace(
+              marker,
+              marker + "\n" + commands,
+              1
+          )
+
+          marker = "private fun startVoice() {"
+
+          if marker not in text:
+              raise RuntimeError("Voice engine not found")
+
+          text = text.replace(
+              marker,
+              marker + '''
+                  if (GuardianService.running) {
+                      emit(
+                          "status",
+                          "Сначала выключите фоновое прослушивание."
+                      )
+                      emit("stopped")
+                      return
+                  }
+              ''',
+              1
+          )
+
+          p.write_text(text)
+
+          print("Guardian Android bridge connected")
+          PY
+
+      - name: GUARDIAN - Create JARVIS PAY and QR scanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd nexus
+
+          cat > lib/guardian.dart <<'DART'
+          part of 'main.dart';
+
+          class GuardianQrScanner extends StatefulWidget {
+
+            const GuardianQrScanner({super.key});
+
+            @override
+            State<GuardianQrScanner> createState() =>
+                _GuardianQrScannerState();
+          }
+
+          class _GuardianQrScannerState
+              extends State<GuardianQrScanner> {
+
+            final MobileScannerController controller =
+                MobileScannerController(
+              formats: const [
+                BarcodeFormat.qrCode,
+              ],
+              detectionSpeed:
+                  DetectionSpeed.noDuplicates,
+            );
+
+            bool found = false;
+
+            @override
+            void dispose() {
+              controller.dispose();
+              super.dispose();
+            }
+
+            void detect(BarcodeCapture capture) {
+
+              if (found || !mounted) return;
+
+              for (final barcode in capture.barcodes) {
+
+                final raw = barcode.rawValue;
+
+                if (raw == null || raw.trim().isEmpty) {
+                  continue;
+                }
+
+                found = true;
+
+                Navigator.of(context).pop(
+                  raw.trim(),
+                );
+
+                return;
+              }
+            }
+
+            @override
+            Widget build(BuildContext context) {
+
+              return Scaffold(
+                backgroundColor: Colors.black,
+
+                appBar: AppBar(
+                  title: const Text(
+                    'JARVIS PAY • QR',
+                  ),
+                ),
+
+                body: Stack(
+                  children: [
+
+                    Positioned.fill(
+                      child: MobileScanner(
+                        controller: controller,
+                        onDetect: detect,
+                      ),
+                    ),
+
+                    Center(
+                      child: Container(
+                        width: 255,
+                        height: 255,
+
+                        decoration: BoxDecoration(
+                          borderRadius:
+                              BorderRadius.circular(30),
+
+                          border: Border.all(
+                            color: const Color(0xFFB276FF),
+                            width: 4,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    Positioned(
+                      left: 20,
+                      right: 20,
+                      bottom: 40,
+
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+
+                        decoration: BoxDecoration(
+                          color: Colors.black87,
+                          borderRadius:
+                              BorderRadius.circular(20),
+                        ),
+
+                        child: const Text(
+                          'Наведите камеру на QR-код СБП.\n'
+                          'Данные обрабатываются локально.',
+
+                          textAlign: TextAlign.center,
+
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+          }
+
+          extension GuardianUpdate on _DashboardState {
+
+            Future<void> refreshGuardian() async {
+
+              try {
+
+                final result =
+                    await _DashboardState.native
+                        .invokeMapMethod<String, dynamic>(
+                  'guardianStatus',
+                );
+
+                if (!mounted || result == null) return;
+
+                update(() {
+
+                  guardianRunning =
+                      result['running'] == true;
+
+                  guardianReady =
+                      result['ready'] == true;
+
+                  guardianStatus =
+                      result['status']?.toString() ??
+                      'Нет данных';
+                });
+
+              } catch (_) {
+
+                update(() {
+                  guardianStatus =
+                      'Служба Android недоступна';
+                });
+              }
+            }
+
+            Future<void> startGuardian() async {
+
+              if (guardianRunning) {
+                notify('Фоновая служба уже запущена.');
+                return;
+              }
+
+              final allowed = await confirm(
+                'Включить фоновый микрофон?',
+
+                'Джарвис будет локально обрабатывать звук '
+                'для обнаружения слова «Джарвис».\n\n'
+
+                'Записи окружающих разговоров не сохраняются '
+                'и не отправляются в Gemini.\n\n'
+
+                'Появится постоянное уведомление Android. '
+                'Режим увеличивает расход аккумулятора.\n\n'
+
+                'Остановить его можно в приложении '
+                'или через уведомление.',
+              );
+
+              if (!allowed || !mounted) return;
+
+              try {
+
+                await tts.stop();
+
+                await _DashboardState.native
+                    .invokeMethod('stop');
+
+                final result =
+                    await _DashboardState.native
+                        .invokeMethod<String>(
+                  'guardianStart',
+                );
+
+                notify(result ?? 'Запуск службы...');
+
+                await Future<void>.delayed(
+                  const Duration(milliseconds: 600),
+                );
+
+                await refreshGuardian();
+
+              } catch (e) {
+
+                notify(
+                  'Ошибка запуска фоновой службы: $e',
+                );
+              }
+            }
+
+            Future<void> stopGuardian() async {
+
+              try {
+
+                await _DashboardState.native
+                    .invokeMethod('guardianStop');
+
+                update(() {
+                  guardianRunning = false;
+                  guardianReady = false;
+
+                  guardianStatus =
+                      'Фоновая служба выключена';
+                });
+
+              } catch (e) {
+
+                notify(
+                  'Ошибка остановки службы: $e',
+                );
+              }
+            }
+
+            Future<void> openGuardianSettings() async {
+
+              try {
+
+                await _DashboardState.native
+                    .invokeMethod('guardianSettings');
+
+              } catch (e) {
+
+                notify('Ошибка открытия настроек: $e');
+              }
+            }
+
+            Widget guardianPage() {
+
+              final stateColor = guardianReady
+                  ? Colors.greenAccent
+                  : guardianRunning
+                      ? Colors.orangeAccent
+                      : Colors.white54;
+
+              return list([
+
+                heading('GUARDIAN • ALWAYS ONLINE'),
+
+                card(
+                  Column(
+                    children: [
+
+                      const SizedBox(height: 15),
+
+                      Container(
+                        width: 125,
+                        height: 125,
+
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+
+                          color: stateColor.withValues(
+                            alpha: 0.09,
+                          ),
+
+                          border: Border.all(
+                            color: stateColor,
+                            width: 3,
+                          ),
+
+                          boxShadow: [
+                            BoxShadow(
+                              color: stateColor.withValues(
+                                alpha: 0.15,
+                              ),
+                              blurRadius: 35,
+                            ),
+                          ],
+                        ),
+
+                        child: Icon(
+                          guardianReady
+                              ? Icons.graphic_eq
+                              : Icons.mic_off_outlined,
+
+                          color: stateColor,
+                          size: 60,
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      Text(
+                        guardianReady
+                            ? 'СЛУШАЮ'
+                            : guardianRunning
+                                ? 'ЗАГРУЗКА'
+                                : 'ВЫКЛЮЧЕНО',
+
+                        style: TextStyle(
+                          fontSize: 24,
+                          letterSpacing: 3,
+                          fontWeight: FontWeight.bold,
+                          color: stateColor,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      Text(
+                        guardianStatus,
+
+                        textAlign: TextAlign.center,
+
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          height: 1.5,
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      FilledButton.icon(
+                        onPressed: guardianRunning
+                            ? stopGuardian
+                            : startGuardian,
+
+                        icon: Icon(
+                          guardianRunning
+                              ? Icons.stop
+                              : Icons.power_settings_new,
+                        ),
+
+                        label: Text(
+                          guardianRunning
+                              ? 'Остановить службу'
+                              : 'Включить фоновый режим',
+                        ),
+                      ),
+
+                      const SizedBox(height: 10),
+
+                      button(
+                        'Обновить состояние',
+                        Icons.refresh,
+                        refreshGuardian,
+                      ),
+                    ],
+                  ),
+                ),
+
+                card(
+                  Column(
+                    children: [
+
+                      metric(
+                        'Голосовой движок',
+                        'Vosk RU',
+                      ),
+
+                      metric(
+                        'Обработка',
+                        'На устройстве',
+                      ),
+
+                      metric(
+                        'Ключевое слово',
+                        'Джарвис',
+                      ),
+
+                      metric(
+                        'Интернет',
+                        'Не требуется',
+                      ),
+
+                      metric(
+                        'Сохранение звука',
+                        'Нет',
+                      ),
+
+                      metric(
+                        'Фоновый микрофон',
+                        guardianReady
+                            ? 'Активен'
+                            : 'Не активен',
+                      ),
+                    ],
+                  ),
+                ),
+
+                card(
+                  Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+
+                    children: [
+
+                      heading('Настройка iQOO'),
+
+                      const Text(
+                        'Если Android останавливает службу, '
+                        'проверьте разрешения микрофона '
+                        'и уведомлений.\n\n'
+
+                        'На устройствах iQOO также могут '
+                        'использоваться дополнительные '
+                        'ограничения фоновой активности.\n\n'
+
+                        'Для обычного голосового запроса '
+                        'остановите фоновое распознавание. '
+                        'Два распознавателя не должны '
+                        'одновременно занимать микрофон.',
+
+                        style: TextStyle(
+                          height: 1.5,
+                          color: Colors.white70,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      button(
+                        'Настройки приложения',
+                        Icons.settings,
+                        openGuardianSettings,
+                      ),
+                    ],
+                  ),
+                ),
+
+                const Text(
+                  'Фоновая служба работает до её остановки '
+                  'пользователем или системой. После '
+                  'перезагрузки телефона службу нужно '
+                  'включить вручную.',
+
+                  style: TextStyle(
+                    height: 1.4,
+                    color: Colors.white54,
+                  ),
+                ),
+              ]);
+            }
+
+            Uri? validatedSbpLink(String raw) {
+
+              if (raw.length > 2048) return null;
+
+              if (RegExp(
+                r'[\x00-\x20\x7F\\]',
+              ).hasMatch(raw)) {
+
+                return null;
+              }
+
+              final uri = Uri.tryParse(raw);
+
+              if (uri == null) return null;
+
+              if (uri.scheme != 'https') return null;
+
+              if (uri.host.toLowerCase() !=
+                  'qr.nspk.ru') {
+
+                return null;
+              }
+
+              if (uri.userInfo.isNotEmpty) return null;
+
+              if (uri.hasPort && uri.port != 443) {
+                return null;
+              }
+
+              if (uri.hasFragment) return null;
+
+              if (uri.pathSegments.length != 1) {
+                return null;
+              }
+
+              if (!RegExp(
+                r'^[A-Za-z0-9_-]{8,128}$',
+              ).hasMatch(uri.pathSegments.first)) {
+
+                return null;
+              }
+
+              return uri;
+            }
+
+            Future<void> scanPayment() async {
+
+              if (busy) {
+
+                notify(
+                  'Дождитесь завершения текущего запроса.',
+                );
+
+                return;
+              }
+
+              await refreshGuardian();
+
+              if (!mounted) return;
+
+              if (guardianRunning || listening) {
+
+                notify(
+                  'Перед оплатой выключите фоновый '
+                  'и обычный микрофон.',
+                );
+
+                return;
+              }
+
+              await tts.stop();
+
+              final privacy = await confirm(
+                'JARVIS PAY',
+
+                'Открыть локальный сканер QR-кодов СБП?\n\n'
+
+                'Фотография и данные QR-кода не '
+                'отправляются в Gemini.\n\n'
+
+                'Перед оплатой обязательно проверьте '
+                'получателя и сумму в банковском приложении.',
+              );
+
+              if (!privacy || !mounted) return;
+
+              final raw = await Navigator.push<String>(
+                context,
+
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const GuardianQrScanner(),
+                ),
+              );
+
+              if (!mounted ||
+                  raw == null ||
+                  raw.isEmpty) {
+
+                return;
+              }
+
+              final uri = validatedSbpLink(raw);
+
+              if (uri == null) {
+
+                notify(
+                  'QR-код не соответствует поддерживаемой '
+                  'ссылке СБП. Открытие отменено.',
+                );
+
+                return;
+              }
+
+              final sums = uri.queryParametersAll['sum'];
+
+              String amountText =
+                  'Проверьте в приложении банка';
+
+              if (sums != null) {
+
+                if (sums.length != 1 ||
+                    !RegExp(
+                      r'^[0-9]{1,12}$',
+                    ).hasMatch(sums.first)) {
+
+                  notify(
+                    'Некорректная сумма в QR-коде.',
+                  );
+
+                  return;
+                }
+
+                final amount = int.tryParse(sums.first);
+
+                if (amount == null || amount <= 0) {
+
+                  notify(
+                    'Невозможно проверить сумму.',
+                  );
+
+                  return;
+                }
+
+                amountText =
+                    '${money(amount)} (из QR-кода)';
+              }
+
+              final approved = await confirm(
+                'Переход к оплате СБП',
+
+                'Домен: qr.nspk.ru\n\n'
+
+                'Сумма: $amountText\n\n'
+
+                'Проверка домена не подтверждает '
+                'надёжность получателя.\n\n'
+
+                'Проверьте наименование получателя '
+                'и окончательную сумму в банке.\n\n'
+
+                'Открыть платёжную ссылку?',
+              );
+
+              if (!approved) return;
+
+              try {
+
+                final opened = await launchUrl(
+                  uri,
+
+                  mode: LaunchMode.externalApplication,
+                );
+
+                if (!opened) {
+
+                  notify(
+                    'Не удалось открыть ссылку СБП.',
+                  );
+
+                  return;
+                }
+
+                await recordAction(
+                  'SBP_LINK_OPENED',
+                );
+
+                notify(
+                  'Ссылка открыта. Результат платежа '
+                  'Джарвису неизвестен.',
+                );
+
+              } catch (_) {
+
+                notify(
+                  'Не удалось открыть приложение банка.',
+                );
+              }
+            }
+
+            int get demoBalance =>
+                prefs.getInt(
+                  'guardianDemoBalance',
+                ) ?? 10000000;
+
+            List<String> get demoOperations =>
+                prefs.getStringList(
+                  'guardianDemoOperations',
+                ) ?? [];
+
+            Future<void> demoPurchase() async {
+
+              if (demoBusy) return;
+
+              update(() => demoBusy = true);
+
+              try {
+
+                final name = await askText(
+                  'Название тестовой покупки',
+                );
+
+                if (name == null || name.isEmpty) {
+                  return;
+                }
+
+                final value = await askText(
+                  'Тестовая сумма в рублях',
+                );
+
+                if (value == null) return;
+
+                final normalized =
+                    value.trim().replaceAll(',', '.');
+
+                if (!RegExp(
+                  r'^\d{1,6}(\.\d{1,2})?$',
+                ).hasMatch(normalized)) {
+
+                  notify('Введите корректную сумму.');
+                  return;
+                }
+
+                final parts = normalized.split('.');
+
+                final amount =
+                    int.parse(parts.first) * 100 +
+                    (parts.length == 2
+                        ? int.parse(
+                            parts[1].padRight(2, '0'),
+                          )
+                        : 0);
+
+                if (amount <= 0) {
+
+                  notify('Сумма должна быть больше нуля.');
+
+                  return;
+                }
+
+                if (amount > demoBalance) {
+
+                  notify(
+                    'Недостаточно виртуальных средств.',
+                  );
+
+                  return;
+                }
+
+                final approved = await confirm(
+                  'ТЕСТОВАЯ ПОКУПКА',
+
+                  '$name\n\n'
+
+                  'Сумма: ${money(amount)}\n\n'
+
+                  'Это симуляция. Настоящие деньги '
+                  'не списываются.',
+                );
+
+                if (!approved) return;
+
+                final balance = demoBalance - amount;
+
+                final operations = demoOperations;
+
+                operations.insert(
+                  0,
+
+                  jsonEncode({
+                    'title': name,
+                    'amount': amount,
+
+                    'date': DateTime.now()
+                        .toIso8601String(),
+                  }),
+                );
+
+                if (operations.length > 100) {
+                  operations.removeLast();
+                }
+
+                await prefs.setInt(
+                  'guardianDemoBalance',
+                  balance,
+                );
+
+                await prefs.setStringList(
+                  'guardianDemoOperations',
+                  operations,
+                );
+
+                update(() {});
+
+                notify(
+                  'Тестовая покупка выполнена.',
+                );
+
+                await speak(
+                  'Сэр, симуляция оплаты завершена. '
+                  'Реальные деньги не списывались.',
+                );
+
+              } finally {
+
+                update(() => demoBusy = false);
+              }
+            }
+
+            Future<void> resetDemoWallet() async {
+
+              if (demoBusy) return;
+
+              final approved = await confirm(
+                'Сбросить симулятор?',
+
+                'Виртуальный баланс станет 100 000 ₽. '
+                'История тестовых покупок будет очищена.',
+              );
+
+              if (!approved) return;
+
+              await prefs.setInt(
+                'guardianDemoBalance',
+                10000000,
+              );
+
+              await prefs.setStringList(
+                'guardianDemoOperations',
+                [],
+              );
+
+              update(() {});
+
+              notify('Симулятор сброшен.');
+            }
+
+            Widget guardianPayPage() {
+
+              final operations = demoOperations;
+
+              return list([
+
+                heading('◉ JARVIS PAY'),
+
+                Container(
+                  margin: const EdgeInsets.only(
+                    bottom: 18,
+                  ),
+
+                  padding: const EdgeInsets.all(23),
+
+                  decoration: BoxDecoration(
+                    borderRadius:
+                        BorderRadius.circular(28),
+
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+
+                      colors: [
+                        accent.withValues(alpha: 0.55),
+                        const Color(0xFF21133F),
+                        const Color(0xFF10152A),
+                      ],
+                    ),
+
+                    border: Border.all(
+                      color: accent.withValues(
+                        alpha: 0.8,
+                      ),
+                    ),
+
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withValues(
+                          alpha: 0.16,
+                        ),
+
+                        blurRadius: 25,
+                      ),
+                    ],
+                  ),
+
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+
+                    children: [
+
+                      const Row(
+                        children: [
+
+                          Icon(
+                            Icons.account_balance_wallet,
+                            color: Colors.white,
+                          ),
+
+                          SizedBox(width: 10),
+
+                          Expanded(
+                            child: Text(
+                              'GUARDIAN WALLET',
+
+                              style: TextStyle(
+                                letterSpacing: 2,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+
+                          Icon(
+                            Icons.science_outlined,
+                            color: Colors.amberAccent,
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 25),
+
+                      const Text(
+                        'ВИРТУАЛЬНЫЙ БАЛАНС',
+
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white70,
+                          letterSpacing: 2,
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+
+                        child: Text(
+                          money(demoBalance),
+
+                          style: const TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 22),
+
+                      const Text(
+                        'ДЕМО • НЕ НАСТОЯЩИЕ ДЕНЬГИ',
+
+                        style: TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                card(
+                  Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+
+                    children: [
+
+                      heading('Реальная оплата'),
+
+                      const Text(
+                        'Сканирование поддерживаемых '
+                        'QR-кодов СБП с переходом '
+                        'к подтверждению в банке.',
+
+                        style: TextStyle(
+                          color: Colors.white70,
+                          height: 1.5,
+                        ),
+                      ),
+
+                      const SizedBox(height: 15),
+
+                      SizedBox(
+                        width: double.infinity,
+
+                        child: FilledButton.icon(
+                          onPressed: scanPayment,
+
+                          icon: const Icon(
+                            Icons.qr_code_scanner,
+                          ),
+
+                          label: const Text(
+                            'СКАНИРОВАТЬ QR СБП',
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      button(
+                        'Мои расходы',
+                        Icons.analytics_outlined,
+                        () => go(12),
+                      ),
+
+                      button(
+                        'Записать расход',
+                        Icons.remove_circle_outline,
+                        () => addFinance(false),
+                      ),
+                    ],
+                  ),
+                ),
+
+                card(
+                  Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+
+                    children: [
+
+                      heading('Тестовый кошелёк'),
+
+                      const Text(
+                        'Без подключения к банку. '
+                        'Только симуляция покупок.',
+
+                        style: TextStyle(
+                          color: Colors.white60,
+                        ),
+                      ),
+
+                      const SizedBox(height: 15),
+
+                      buttons([
+
+                        button(
+                          'Тестовая покупка',
+                          Icons.shopping_bag_outlined,
+                          demoPurchase,
+                        ),
+
+                        button(
+                          'Сбросить',
+                          Icons.restart_alt,
+                          resetDemoWallet,
+                        ),
+                      ]),
+
+                      if (demoBusy)
+                        const LinearProgressIndicator(),
+                    ],
+                  ),
+                ),
+
+                heading('Тестовая история'),
+
+                if (operations.isEmpty)
+                  card(
+                    const Text(
+                      'Тестовых покупок пока нет.',
+                    ),
+                  ),
+
+                for (final item in operations.take(30))
+                  guardianOperationTile(item),
+
+                card(
+                  const Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+
+                    children: [
+
+                      Icon(
+                        Icons.shield_outlined,
+                        color: Colors.greenAccent,
+                        size: 35,
+                      ),
+
+                      SizedBox(height: 12),
+
+                      Text(
+                        'Безопасность платежей',
+
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      SizedBox(height: 10),
+
+                      Text(
+                        'Джарвис не хранит номера карт, '
+                        'CVV и банковские пароли.\n\n'
+
+                        'Проверьте сумму и получателя '
+                        'перед подтверждением оплаты.\n\n'
+
+                        'Виртуальный баланс никак '
+                        'не связан с банковским счётом.',
+
+                        style: TextStyle(
+                          color: Colors.white70,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ]);
+            }
+
+            Widget guardianOperationTile(
+              String operation,
+            ) {
+
+              try {
+
+                final data = jsonDecode(operation);
+
+                final amount =
+                    (data['amount'] as num).toInt();
+
+                return card(
+                  Row(
+                    children: [
+
+                      Icon(
+                        Icons.science_outlined,
+                        color: accent,
+                      ),
+
+                      const SizedBox(width: 12),
+
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.start,
+
+                          children: [
+
+                            Text(
+                              '${data['title']}',
+
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+
+                            const SizedBox(height: 4),
+
+                            Text(
+                              'ТЕСТ • '
+                              '${data['date'].toString().split('T').first}',
+
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.white54,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      Text(
+                        '−${money(amount)}',
+
+                        style: const TextStyle(
+                          color: Colors.orangeAccent,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+
+              } catch (_) {
+
+                return const SizedBox.shrink();
+              }
+            }
+
+            Future<bool> guardianCommand(
+              String command,
+            ) async {
+
+              if ([
+                'режим оплаты',
+                'открой оплату',
+                'открой кошелек',
+                'открой джарвис пей',
+                'оплата',
+                'я хочу оплатить покупку',
+                'отсканируй код оплаты',
+              ].contains(command)) {
+
+                go(21);
+
+                await answer(
+                  'Открываю финансовый модуль, $owner. '
+                  'Проверьте получателя перед оплатой.',
+                );
+
+                return true;
+              }
+
+              if ([
+                'фоновый режим',
+                'открой фоновый режим',
+                'включи фоновый режим',
+                'всегда онлайн',
+                'режим хранителя',
+              ].contains(command)) {
+
+                go(20);
+
+                await refreshGuardian();
+
+                await answer(
+                  'Открываю настройки фонового режима.',
+                );
+
+                return true;
+              }
+
+              if ([
+                'выключи фоновый режим',
+                'отключи фоновый режим',
+              ].contains(command)) {
+
+                await stopGuardian();
+
+                await answer(
+                  'Фоновая служба остановлена.',
+                );
+
+                return true;
+              }
+
+              if ([
+                'тестовый баланс',
+                'виртуальный баланс',
+              ].contains(command)) {
+
+                await answer(
+                  'Ваш виртуальный баланс '
+                  '${money(demoBalance)}. '
+                  'Это тестовые средства.',
+                );
+
+                return true;
+              }
+
+              if (command == 'сколько я потратил сегодня') {
+
+                final today = DateTime.now()
+                    .toIso8601String()
+                    .split('T')
+                    .first;
+
+                int total = 0;
+
+                for (final item in finance) {
+
+                  final data = parseFinance(item);
+
+                  final date =
+                      '${data['date'] ?? ''}';
+
+                  final amount = data['amount'];
+
+                  if (date.startsWith(today) &&
+                      amount is num &&
+                      amount < 0) {
+
+                    total += -amount.toInt();
+                  }
+                }
+
+                await answer(
+                  'По вашим записям за сегодня '
+                  'расходы составили ${money(total)}.',
+                );
+
+                return true;
+              }
+
+              return false;
+            }
+          }
+          DART
+
+      - name: GUARDIAN - Connect new modules to JARVIS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd nexus
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("lib/main.dart")
+
+          text = p.read_text()
+
+          def replace_once(old, new):
+              global text
+
+              if old not in text:
+                  raise RuntimeError(
+                      "Guardian: missing original source fragment: "
+                      + old[:100]
+                  )
+
+              text = text.replace(
+                  old,
+                  new,
+                  1
+              )
+
+          replace_once(
+              "import 'brain.dart';",
+              """import 'package:mobile_scanner/mobile_scanner.dart';
+
+          import 'brain.dart';"""
+          )
+
+          replace_once(
+              "part 'modules.dart';",
+              """part 'modules.dart';
+          part 'guardian.dart';"""
+          )
+
+          replace_once(
+              "Timer? monitor;",
+              """Timer? monitor;
+            Timer? guardianMonitor;
+
+            bool guardianRunning = false;
+            bool guardianReady = false;
+            bool demoBusy = false;
+
+            String guardianStatus =
+                'Фоновая служба выключена';"""
+          )
+
+          replace_once(
+              "initializeServices();",
+              """initializeServices();
+
+              refreshGuardian();
+
+              guardianMonitor = Timer.periodic(
+                const Duration(seconds: 3),
+                (_) {
+                  if (mounted && (page == 20 || page == 0)) {
+                    refreshGuardian();
+                  }
+                },
+              );"""
+          )
+
+          replace_once(
+              "monitor?.cancel();",
+              """monitor?.cancel();
+              guardianMonitor?.cancel();"""
+          )
+
+          replace_once(
+              "if (state == AppLifecycleState.resumed) {",
+              """if (state == AppLifecycleState.resumed) {
+                refreshGuardian();"""
+          )
+
+          replace_once(
+              "if (await localCommand(cmd, raw)) return;",
+              """if (await guardianCommand(cmd)) return;
+
+              if (await localCommand(cmd, raw)) return;"""
+          )
+
+          replace_once(
+              "Future<void> microphone() async {",
+              """Future<void> microphone() async {
+
+              await refreshGuardian();
+
+              if (!mounted) return;
+
+              if (guardianRunning) {
+
+                final approved = await confirm(
+                  'Переключить микрофон?',
+                  'Остановить фоновое распознавание '
+                  'для обычной голосовой команды?',
+                );
+
+                if (!approved) return;
+
+                await stopGuardian();
+
+                await Future<void>.delayed(
+                  const Duration(milliseconds: 900),
+                );
+
+                if (!mounted) return;
+              }
+              """
+          )
+
+          replace_once(
+              "heading('ЦЕНТР МОДУЛЕЙ'),",
+              """heading('ЦЕНТР МОДУЛЕЙ'),
+
+                tile(
+                  'GUARDIAN • Фоновый режим',
+
+                  guardianReady
+                      ? 'Слушаю обращение Джарвис'
+                      : 'Офлайн-распознавание в фоне',
+
+                  Icons.graphic_eq,
+                  () => go(20),
+                ),
+
+                tile(
+                  'JARVIS PAY',
+
+                  'QR-коды СБП и тестовый кошелёк',
+
+                  Icons.account_balance_wallet,
+                  () => go(21),
+                ),"""
+          )
+
+          replace_once(
+              "heading('Быстрые действия'),",
+              """heading('GUARDIAN'),
+
+                card(
+                  Column(
+                    children: [
+
+                      metric(
+                        'Фоновая служба',
+
+                        guardianReady
+                            ? 'Активна'
+                            : guardianRunning
+                                ? 'Загрузка'
+                                : 'Выключена',
+                      ),
+
+                      buttons([
+
+                        button(
+                          'Фоновый режим',
+                          Icons.graphic_eq,
+                          () => go(20),
+                        ),
+
+                        button(
+                          'JARVIS PAY',
+                          Icons.qr_code_scanner,
+                          () => go(21),
+                        ),
+                      ]),
+                    ],
+                  ),
+                ),
+
+                heading('Быстрые действия'),"""
+          )
+
+          replace_once(
+              "case 18:",
+              """case 20:
+                  return guardianPage();
+
+                case 21:
+                  return guardianPayPage();
+
+                case 18:"""
+          )
+
+          text = text.replace(
+              "1000.1.0",
+              "1001.0.0"
+          )
+
+          text = text.replace(
+              "1000.1",
+              "1001.0"
+          )
+
+          text = text.replace(
+              "GENESIS REBORN",
+              "GUARDIAN"
+          )
+
+          text = text.replace(
+              "BUILD 100101",
+              "BUILD 100201"
+          )
+
+          p.write_text(text)
+
+          p = Path("lib/modules.dart")
+
+          text = p.read_text()
+
+          text = text.replace(
+              "'Постоянное фоновое прослушивание отключено.'",
+              "'Фоновый режим включается отдельно в GUARDIAN.'"
+          )
+
+          p.write_text(text)
+
+          print("JARVIS GUARDIAN modules connected")
+          PY
+
+      - name: GUARDIAN - Check generated modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd nexus
+
+          test -s lib/guardian.dart
+
+          test -s \
+            android/app/src/main/kotlin/com/jarvis/nexus/GuardianService.kt
+
+          grep -q \
+            "guardian.dart" \
+            lib/main.dart
+
+          grep -q \
+            "GuardianService" \
+            android/app/src/main/AndroidManifest.xml
+
+          grep -q \
+            "guardianStart" \
+            android/app/src/main/kotlin/com/jarvis/nexus/MainActivity.kt
+
+          echo "========================================"
+          echo "JARVIS 1001 GUARDIAN"
+          echo "Background engine generated"
+          echo "Offline wake recognition generated"
+          echo "QR scanner generated"
+          echo "Demo wallet generated"
+          echo "========================================"
+
+          wc -l lib/*.dart
       - name: Verify independent source files
         shell: bash
         run: |
